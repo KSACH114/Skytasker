@@ -82,6 +82,12 @@ class OverlayPositioner(
     fun clampX(x: Int): Int = x.coerceIn(safeInsets.left, safeInsets.left + rangeX())
     fun clampY(y: Int): Int = y.coerceIn(safeInsets.top, safeInsets.top + rangeY())
 
+    // 屏幕尺寸 / 安全区（贴边收纳算位置用）
+    fun screenWidth(): Int = bounds.width()
+    fun screenHeight(): Int = bounds.height()
+    fun safeTop(): Int = safeInsets.top
+    fun safeBottom(): Int = bounds.height() - safeInsets.bottom
+
     // ---------------------------------------------------------------- 比例换算
 
     /** 当前绝对坐标 → 相对可用区的比例 [0,1] */

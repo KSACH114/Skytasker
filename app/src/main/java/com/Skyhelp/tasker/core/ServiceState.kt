@@ -18,7 +18,16 @@ object ServiceState {
     /** true = 悬浮键盘服务正在运行（悬浮窗已挂上） */
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
+    private val _overlayVisible = MutableStateFlow(true)
+
+    /** true = 悬浮按钮当前可见（通知栏 action 可隐/显它，服务本身不断） */
+    val overlayVisible: StateFlow<Boolean> = _overlayVisible.asStateFlow()
+
     fun setRunning(value: Boolean) {
         _running.value = value
+    }
+
+    fun setOverlayVisible(value: Boolean) {
+        _overlayVisible.value = value
     }
 }

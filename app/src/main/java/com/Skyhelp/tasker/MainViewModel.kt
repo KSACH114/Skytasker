@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.lifecycle.AndroidViewModel
 import com.Skyhelp.tasker.core.AppLog
+import com.Skyhelp.tasker.core.GameWatcher
+import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.core.ServiceState
 import com.Skyhelp.tasker.permission.PermUi
 import com.Skyhelp.tasker.permission.readPerms
@@ -38,6 +40,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 悬浮键盘服务是否在跑（真实状态，由 UhidService 在 onCreate/onDestroy 里写） */
     val overlayRunning: StateFlow<Boolean> = ServiceState.running
+
+    /** 以下两个标记随 ViewModel 存活，Activity 重建不会重置（修复 issue #1：重复自动开启） */
+    private var autoStartHandled = false
+    private var launchGameHandled = false
+
+    /**
+     * 冷启动自动开启悬浮窗：每个进程只尝试一次，且受「自动打开悬浮窗」偏好控制（默认关）。
+     * 用户手动关闭后不会因为界面重建而重新打开。
+     */
+    fun requestAutoStartIfNeeded() {
+        if (autoStartHandled) return
+        autoStartHandled = true
+        val ctx = getApplication<Application>()
+        if (Prefs.isAutoOpenOverlay(ctx)) {
+            startOverlay()
+        } else {
+            AppLog.i("未开启「自动打开悬浮窗」，跳过自动启动")
+        }
+    }
+
+    /** 打开 Skytasker 后自动跳转光遇：每个进程只触发一次（受偏好控制，默认关） */
+    fun tryLaunchGameOnce() {
+        if (launchGameHandled) return
+        launchGameHandled = true
+        val ctx = getApplication<Application>()
+        if (Prefs.isAutoLaunchGame(ctx)) GameWatcher.launch(ctx)
+    }
 
     // ---- Shizuku 状态监听 ----
     private val onBinderReceived = Shizuku.OnBinderReceivedListener {
@@ -125,6 +154,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (t: Throwable) {
             AppLog.e("关闭悬浮键盘失败：$t")
         }
+    }
+
+    /**
+     * 重启悬浮窗服务（约 0.4s 后重新拉起）：
+     * 蜡烛守护开关切换时调用，让悬浮窗 + 遮挡层整套窗口重新加载，避免动态增删窗口的残留问题。
+     */
+    fun restartOverlay() {
+        if (!ServiceState.running.value) {
+            AppLog.i("悬浮窗未开启，无需重启")
+            return
+        }
+        AppLog.i("重启悬浮窗以应用蜡烛守护变更")
+        stopOverlay()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            startOverlay()
+        }, 400L)
     }
 
     override fun onCleared() {

@@ -5,10 +5,15 @@
     <string name="notif_channel_name">虚拟键盘常驻</string>
     <string name="notif_channel_desc">保持光遇虚拟键盘常驻运行</string>
     <string name="notif_title">虚拟键盘运行中</string>
+    <string name="notif_title_hidden">悬浮按钮已隐藏</string>
     <string name="notif_text">点击悬浮图标即可查看任务</string>
+    <string name="notif_action_hide">隐藏悬浮按钮</string>
+    <string name="notif_action_show">显示悬浮按钮</string>
 
     <!-- 底栏导航 -->
     <string name="tab_home">主页</string>
+    <string name="tab_candle">蜡烛守护</string>
     <string name="tab_tutorial">教程</string>
+    <string name="tab_settings">设置</string>
     <string name="tab_about">关于</string>
 </resources>

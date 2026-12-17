@@ -28,10 +28,7 @@ import com.Skyhelp.tasker.ui.theme.LocalSuccessColor
 /**
  * 主界面顶部的 Shizuku 状态卡片 —— **左右分区，两个动作分开**：
  * - 左侧主体（圆点 + 文案）：点击 = **获取 Shizuku 授权**（已连接时不再响应）
- * - 右侧箭头按钮：点击 = **跳转教程页**
- *
- * 改动原因（用户反馈）：原来是整卡都跳教程，「授权」和「看教程」混在一起，
- * 未连接时点它只会跳走，拿不到授权入口。
+ * - 右侧箭头按钮：点击 = **跳转 设置 → 权限与隐私**（不再跳教程页；权限入口统一到权限与隐私）
  */
 @Composable
 fun ShizukuStatusCard(
@@ -86,7 +83,7 @@ fun ShizukuStatusCard(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "查看连接教程",
+                    contentDescription = "前往权限与隐私",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

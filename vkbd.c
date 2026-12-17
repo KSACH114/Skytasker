@@ -92,19 +92,22 @@ int main(void) {
     send_hid_report(fd, empty_report, sizeof(empty_report));
     usleep(50000);
 
-    // 键盘已挂载。进入常驻循环：stdin 每收到一个字节就发一次 Shift，EOF 才销毁退出。
+    // 键盘已挂载。进入常驻循环：stdin 每收到一个字节按协议发一次键，EOF 才销毁退出。
     // 键盘常驻可避免游戏每次「插入→移除」重新枚举输入设备导致卡顿。
+    // 协议：0x01 = 左 Shift（默认，任何其它字节同此）；0x02 = C 键（游戏内打开历史消息）
     printf("READY\n"); fflush(stdout);
 
     uint8_t shift_down[8] = {0x02, 0, 0, 0, 0, 0, 0, 0};
-    uint8_t shift_up[8]   = {0};
+    uint8_t c_down[8]     = {0x00, 0, 0x06, 0, 0, 0, 0, 0}; // HID usage 0x06 = 'c'
+    uint8_t key_up[8]     = {0};
 
     char ch;
     while (read(STDIN_FILENO, &ch, 1) > 0) {
+        const uint8_t *down = ((unsigned char)ch == 0x02) ? c_down : shift_down;
         printf("KEY\n"); fflush(stdout);
-        send_hid_report(fd, shift_down, sizeof(shift_down));
+        send_hid_report(fd, down, 8);
         usleep(500000); // 按住 500ms
-        send_hid_report(fd, shift_up, sizeof(shift_up));
+        send_hid_report(fd, key_up, sizeof(key_up));
         printf("KEY_DONE\n"); fflush(stdout);
     }
 

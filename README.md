@@ -20,16 +20,21 @@ App 自身运行在 `untrusted_app` 域，被 SELinux 拦截，无权访问 `/de
 
 ## 环境要求
 
-- Android 12（API 30）及以上
-- **arm64-v8a** 设备
+- Android 11（API 30）及以上
+- **arm64-v8a** 设备（32 位机型不支持）
 - [Shizuku](https://shizuku.rikka.app/zh-hans/download/)（推荐，需无线调试配对）或 SUI
 
+> ⚠️ **纯血鸿蒙（HarmonyOS NEXT）不支持安装 APK**，无法使用本应用。
+
 ## 使用方法
+
+> 📖 **第一次用？看这份全机型图文教程 → [Shizuku 安装与配置教程](docs/shizuku-guide.md)**
+> 里面按小米 / 华为 / OPPO / vivo / 三星等分厂商写了开发者选项路径和各家的坑。
 
 1. 安装 Shizuku 并启动服务（首次需通过无线调试完成配对），或使用 SUI
 2. 打开 Skytasker，按引导授予 Shizuku 权限与悬浮窗权限
 3. 回到主界面，悬浮窗开关会自动开启
-4. 进入游戏并**先领取一个任务**，点击悬浮的 ⇧ 按钮即可调出任务面板
+4. 进入游戏并**先领取一个任务**，点击屏幕上的悬浮图标即可调出任务面板
 
 ## 构建
 

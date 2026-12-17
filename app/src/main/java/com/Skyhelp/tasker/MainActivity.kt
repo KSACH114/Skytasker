@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.Skyhelp.tasker.core.AppLog
+import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.ui.navigation.SkytaskerApp
 import com.Skyhelp.tasker.ui.theme.SkytaskerTheme
 
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // targetSdk 35+ 强制 edge-to-edge，不开会让内容顶到状态栏底下
         enableEdgeToEdge()
+        // 兜底：上次在调整页被强杀会留下「调整中」标记，启动时清零，避免拦截层永远不生效
+        if (Prefs.isCandleAdjusting(this)) Prefs.setCandleAdjusting(this, false)
         AppLog.i("App 启动")
 
         setContent {

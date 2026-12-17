@@ -211,9 +211,12 @@ class VkbdSession(
         }
     }
 
-    /** 发一次 Shift，成功返回 true（写 stdin 失败说明进程已死，返回 false） */
-    fun sendKey(): Boolean = try {
-        stdin.write(1)
+    /**
+     * 发一次键，成功返回 true（写 stdin 失败说明进程已死，返回 false）。
+     * 协议见 vkbd.c：0x01 = 左 Shift，0x02 = C 键
+     */
+    fun sendKey(key: Byte = 0x01): Boolean = try {
+        stdin.write(key.toInt())
         stdin.flush()
         true
     } catch (t: Throwable) {
