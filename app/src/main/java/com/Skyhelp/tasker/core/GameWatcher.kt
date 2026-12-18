@@ -16,9 +16,13 @@ import com.Skyhelp.tasker.ShizukuBridge
  *
  * 包名：国服 com.netease.sky / 国际服 com.tgc.sky.android
  *
- * ⚠️ 不使用 PackageManager 的 getPackageInfo / getLaunchIntentForPackage：
- * Android 11+ 包可见性会过滤掉未声明的第三方包，而 manifest 里又不加 `<queries>` 声明。
- * 改为「显式 ComponentName Intent + try/catch 直接启动」，失败再按包名回退一次。
+ * manifest 已声明 `<queries>`（两个光遇包名），可用 PackageManager 检测是否已安装 / 解析启动入口。
+ *
+ * ⚠️ 启动不能用隐式 LAUNCHER Intent（MAIN + setPackage）直接 startActivity：
+ * 真实国服光遇的入口 `com.netease.ntunisdk.external.protocol.ProtocolLauncher`
+ * 的 intent-filter 只有 MAIN + LAUNCHER、**没带 CATEGORY_DEFAULT**，
+ * startActivity 会按 MATCH_DEFAULT_ONLY 判成「No Activity found」。
+ * 正确姿势：queryIntentActivities(probe, 0)（不强制 DEFAULT）解析出组件 → 显式 ComponentName 启动。
  */
 object GameWatcher {
 
@@ -27,13 +31,14 @@ object GameWatcher {
     const val PKG_CN = "com.netease.sky"
     const val PKG_GLOBAL = "com.tgc.sky.android"
 
-    /** 国服启动入口：adb `cmd package resolve-activity --brief com.netease.sky` 实测 = com.netease.sky/.MainActivity */
-    private const val CN_ACTIVITY = "com.netease.sky.MainActivity"
-    /** 国际服入口名未经实机确认，显式启动失败时走 setPackage 回退 */
-    private const val GLOBAL_ACTIVITY = "com.tgc.sky.android.MainActivity"
-
-    private fun activityName(pkg: String): String =
-        if (pkg == PKG_CN) CN_ACTIVITY else GLOBAL_ACTIVITY
+    /**
+     * 国服启动入口（实机 adb 实测，2026-12-18，光遇 0.17.0）：
+     * `cmd package query-activities -a MAIN -c LAUNCHER -p com.netease.sky`
+     * = com.netease.sky/com.netease.ntunisdk.external.protocol.ProtocolLauncher
+     */
+    private const val CN_LAUNCHER = "com.netease.ntunisdk.external.protocol.ProtocolLauncher"
+    /** 国际服入口名未经实机确认：解析不到时兜底试一次 */
+    private const val GLOBAL_LAUNCHER = "com.tgc.sky.android.MainActivity"
 
     /**
      * 检测设备上已安装的光遇版本（国服 / 国际服）。
@@ -52,13 +57,13 @@ object GameWatcher {
     fun targetPackages(c: Context): List<String> = when (Prefs.gameTarget(c)) {
         Prefs.GameTarget.CN -> listOf(PKG_CN)
         Prefs.GameTarget.GLOBAL -> listOf(PKG_GLOBAL)
-        // 自动：先国服后国际服（不做已安装枚举，避免依赖包可见性）
+        // 自动：先国服后国际服
         Prefs.GameTarget.AUTO -> listOf(PKG_CN, PKG_GLOBAL)
     }
 
     /**
      * 打开（或切回）光遇。
-     * 显式 Intent 直接 try：成功返回 true；都失败记日志返回 false。
+     * 每步都 try/catch：成功返回 true；都失败记日志返回 false。
      */
     fun launch(c: Context): Boolean {
         for (pkg in targetPackages(c)) {
@@ -72,19 +77,16 @@ object GameWatcher {
     }
 
     private fun tryLaunch(c: Context, pkg: String): Boolean {
-        // 1) 显式 ComponentName（不需要任何包可见性声明）
-        val explicit = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(ComponentName(pkg, activityName(pkg)))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            c.startActivity(explicit)
-            return true
-        } catch (t: Throwable) {
-            Log.w(TAG, "[GAME] 显式启动失败 pkg=$pkg: $t")
+        // 1) 解析系统认定的 LAUNCHER 入口，再用显式 ComponentName 启动
+        resolveLauncher(c, pkg)?.let { cn ->
+            if (startExplicit(c, cn, "解析入口")) return true
         }
 
-        // 2) 回退：包名限定的 LAUNCHER Intent（仍不需要 <queries>）
+        // 2) 已知入口兜底（国服已实机确认；国际服未经确认）
+        val known = if (pkg == PKG_CN) CN_LAUNCHER else GLOBAL_LAUNCHER
+        if (startExplicit(c, ComponentName(pkg, known), "已知入口")) return true
+
+        // 3) 最后回退：包名限定的隐式 LAUNCHER（仅当入口过滤器带 CATEGORY_DEFAULT 时有效）
         val byPkg = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setPackage(pkg)
@@ -93,7 +95,47 @@ object GameWatcher {
             c.startActivity(byPkg)
             true
         } catch (t: Throwable) {
-            Log.w(TAG, "[GAME] 回退启动失败 pkg=$pkg: $t")
+            Log.w(TAG, "[GAME] 隐式回退启动失败 pkg=$pkg: $t")
+            false
+        }
+    }
+
+    /**
+     * 用 PackageManager 解析包的主 LAUNCHER 入口。
+     * flag 必须为 0：不加 MATCH_DEFAULT_ONLY，否则会漏掉没带 CATEGORY_DEFAULT 的过滤器（真实光遇就是）。
+     */
+    private fun resolveLauncher(c: Context, pkg: String): ComponentName? {
+        return try {
+            val pm = c.applicationContext.packageManager
+            val probe = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(pkg)
+            val ai = pm.queryIntentActivities(probe, 0).firstOrNull()?.activityInfo
+            if (ai == null) {
+                Log.w(TAG, "[GAME] 解析 LAUNCHER 入口为空 pkg=$pkg（未安装或包不可见）")
+                null
+            } else {
+                Log.i(TAG, "[GAME] 解析到 LAUNCHER 入口 pkg=$pkg -> ${ai.packageName}/${ai.name}")
+                ComponentName(ai.packageName, ai.name)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "[GAME] 解析 LAUNCHER 入口异常 pkg=$pkg: $t")
+            null
+        }
+    }
+
+    /** 显式 ComponentName 启动（显式 Intent 不走过滤器匹配，不需要 CATEGORY_DEFAULT） */
+    private fun startExplicit(c: Context, cn: ComponentName, mode: String): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(cn)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            c.startActivity(intent)
+            Log.i(TAG, "[GAME] $mode 启动成功 $cn")
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "[GAME] $mode 启动失败 $cn: $t")
             false
         }
     }
