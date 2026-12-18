@@ -1,12 +1,9 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Shizuku：AIDL / Binder 回调 / Provider 通过反射与跨进程按类名交互；
+# AAR 只带了 BinderContainer 的一条 keep（provider），整库保留最稳妥（体积很小）。
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# 项目自身通过 manifest 声明的组件（Provider / Service / Activity）由 AGP 自动生成 keep 规则；
+# Compose / lifecycle / coroutines 自带 consumer rules，无需额外声明。

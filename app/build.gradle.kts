@@ -30,8 +30,9 @@ android {
 
     buildTypes {
         release {
+            // AGP 9 默认关闭；开启 R8 代码裁剪 + 资源优化（keep 规则见 src/main/keepRules/rules.keep）
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
@@ -58,9 +59,8 @@ android {
 }
 
 dependencies {
-    implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
+    // material 仅作 XML 主题父级（Theme.MaterialComponents.*，见 res/values/themes.xml）；界面全部是 Compose
     implementation(libs.material)
     // Shizuku：免 root 的 shell 能力桥（测试机走 SUI，最终用户走真 Shizuku + 无线调试）
     implementation("dev.rikka.shizuku:api:13.1.5")
@@ -70,14 +70,12 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     // 图标库（material3 不传递依赖它，必须显式声明，否则 Icons.* 全报 Unresolved reference）
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
