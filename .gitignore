@@ -26,3 +26,6 @@ app/release/
 
 # Kotlin 2.x 编译缓存
 .kotlin/
+
+# 文档与原型（仅本地，不入库）
+docs/
