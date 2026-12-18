@@ -38,6 +38,8 @@ object Prefs {
     private const val KEY_EDGE_SNAP = "edge_snap"
     private const val KEY_OVERLAY_ICON = "overlay_icon_path"
     private const val KEY_CANDLE_GUARD = "candle_guard_enabled"
+    // 遮挡层调试边框（红框 + 外阴影）：默认关，可在蜡烛守护页开启
+    private const val KEY_CANDLE_SHOW_FRAME = "candle_show_frame"
     private const val KEY_CANDLE_L = "candle_guard_l"
     private const val KEY_CANDLE_T = "candle_guard_t"
     private const val KEY_CANDLE_R = "candle_guard_r"
@@ -210,6 +212,14 @@ object Prefs {
 
     fun setCandleGuard(c: Context, v: Boolean) {
         sp(c).edit().putBoolean(KEY_CANDLE_GUARD, v).apply()
+        bump()
+    }
+
+    /** 遮挡层是否画红色边框 + 外阴影（调试用，默认关） */
+    fun isCandleShowFrame(c: Context): Boolean = sp(c).getBoolean(KEY_CANDLE_SHOW_FRAME, false)
+
+    fun setCandleShowFrame(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean(KEY_CANDLE_SHOW_FRAME, v).apply()
         bump()
     }
 

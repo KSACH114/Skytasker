@@ -9,14 +9,16 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -48,7 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -268,16 +272,16 @@ fun CandleAdjustScreen(
         ) {
             val faded = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
             Text(
-                text = "调整遮挡区域",
+                text = "调整保护区域",
                 style = MaterialTheme.typography.headlineMedium,
                 color = faded,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = if (bmp == null)
-                    "导入一张《光·遇》截图后，在截图上拖动矩形框选蜡烛区域；返回 = 保存并退出"
+                    "导入您的《光·遇》截图后，在截图上拖动矩形框选蜡烛区域；返回 = 保存并退出；\n 长按[导入截图调整]按钮重置"
                 else
-                    "拖动矩形框选蜡烛区域，右下角圆点缩放；返回 = 保存并退出",
+                    "拖动矩形框选蜡烛区域，右下角圆点缩放；返回 = 保存并退出 \n 长按[导入截图调整]按钮重置",
                 style = MaterialTheme.typography.bodyMedium,
                 color = faded,
                 textAlign = TextAlign.Center
@@ -309,8 +313,12 @@ fun CandleAdjustScreen(
     }
 }
 
-/** 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按） */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按）。
+ *
+ * 长按 = 重置：按住期间按钮底部出现一条进度条（与系统长按阈值同步，走满触发 onLongClick），
+ * 松手 / 取消则进度回落，短按仍触发 onClick。
+ */
 @Composable
 private fun AdjustOutlinedAction(
     text: String,
@@ -318,16 +326,53 @@ private fun AdjustOutlinedAction(
     onLongClick: (() -> Unit)? = null
 ) {
     val shape = CircleShape
+    val progress = remember { Animatable(0f) }
+    var pressing by remember { mutableStateOf(false) }
+    val holdMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val barColor = MaterialTheme.colorScheme.primary
+
+    // 长按进度：按下开始走条，松开 / 取消回落（时长 = 系统长按判定阈值）
+    LaunchedEffect(pressing, holdMs) {
+        if (pressing) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = holdMs.toInt().coerceAtLeast(1),
+                    easing = LinearEasing
+                )
+            )
+        } else {
+            progress.animateTo(targetValue = 0f, animationSpec = tween(durationMillis = 120))
+        }
+    }
+
     Box(
         modifier = Modifier
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                role = Role.Button
-            )
+            .pointerInput(onClick, onLongClick) {
+                detectTapGestures(
+                    onPress = {
+                        pressing = true
+                        tryAwaitRelease()
+                        pressing = false
+                    },
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick?.invoke() }
+                )
+            }
             .heightIn(min = 40.dp)
+            .drawBehind {
+                val p = progress.value
+                if (p > 0f) {
+                    val h = 3.dp.toPx()
+                    drawRect(
+                        color = barColor,
+                        topLeft = Offset(0f, size.height - h),
+                        size = Size(size.width * p, h)
+                    )
+                }
+            }
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {

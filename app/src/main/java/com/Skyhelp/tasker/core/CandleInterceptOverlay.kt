@@ -21,16 +21,14 @@ import android.view.WindowManager
  * - 只在 开关开启 + 已保存区域 + 横屏 + 不在调整页 时生效
  * - 由两个窗口组成：
  *   1) hit 窗口：只覆盖矩形本身，透明、吃掉矩形内触摸（拦截）
- *   2) frame 窗口：比矩形外扩一圈（NOT_TOUCHABLE），画红色边框 + 外阴影，
- *      方便肉眼判断拦截区域（[SHOW_INTERCEPT_FRAME] 硬编码开关）
+ *   2) frame 窗口（可选）：比矩形外扩一圈（NOT_TOUCHABLE），画红色边框 + 外阴影，
+ *      方便肉眼判断拦截区域；**默认关闭**，由蜡烛守护页的「显示遮挡区域边框」开关控制
+ *      （[Prefs.isCandleShowFrame]），切换后由 refresh() 增删 frame 窗口
  */
 class CandleInterceptOverlay(private val ctx: Context) {
 
     companion object {
         private const val TAG = "SkyUhid"
-
-        /** 拦截层是否画红色边框 + 外阴影（调试/判断逻辑用；发布想隐藏改 false 即可） */
-        private const val SHOW_INTERCEPT_FRAME = true
 
         /** frame 窗口比矩形外扩的留白（dp），给外阴影留空间 */
         private const val PAD_DP = 28f
@@ -73,7 +71,12 @@ class CandleInterceptOverlay(private val ctx: Context) {
         val rw = ((saved.r - saved.l) * sw).toInt().coerceIn(1, (sw - x).coerceAtLeast(1))
         val rh = ((saved.b - saved.t) * sh).toInt().coerceIn(1, (sh - y).coerceAtLeast(1))
 
-        if (hitView == null) addWindows(w, pad, d)
+        val showFrame = Prefs.isCandleShowFrame(ctx)
+        // 首次创建，或「显示边框」开关变化 → 重建窗口（frame 窗口按需创建/移除）
+        if (hitView == null || (frameView != null) != showFrame) {
+            remove()
+            addWindows(w, pad, d, showFrame)
+        }
 
         lpHit?.apply {
             width = rw
@@ -100,7 +103,7 @@ class CandleInterceptOverlay(private val ctx: Context) {
         }
     }
 
-    private fun addWindows(w: WindowManager, pad: Int, d: Float) {
+    private fun addWindows(w: WindowManager, pad: Int, d: Float, showFrame: Boolean) {
         // hit：只覆盖矩形本身，透明消费触摸
         val hit = object : View(ctx) {
             override fun onTouchEvent(event: MotionEvent): Boolean = true
@@ -128,7 +131,7 @@ class CandleInterceptOverlay(private val ctx: Context) {
         try {
             w.addView(hit, hLp)
             var frame: FrameView? = null
-            if (SHOW_INTERCEPT_FRAME) {
+            if (showFrame) {
                 frame = FrameView(ctx, pad, d)
                 w.addView(frame, frameLp)
             }
@@ -136,7 +139,7 @@ class CandleInterceptOverlay(private val ctx: Context) {
             lpHit = hLp
             frameView = frame
             lpFrame = frameLp
-            Log.i(TAG, "[CANDLE] 拦截层窗口已创建 frame=$SHOW_INTERCEPT_FRAME")
+            Log.i(TAG, "[CANDLE] 拦截层窗口已创建 frame=$showFrame")
         } catch (t: Throwable) {
             Log.e(TAG, "[CANDLE] 添加拦截层失败", t)
             AppLog.e("蜡烛守护拦截层创建失败：$t")

@@ -70,6 +70,7 @@ fun CandleGuardScreen(
     val ver by Prefs.changed.collectAsStateWithLifecycle()
     val enabled = remember(ver) { Prefs.isCandleGuard(ctx) }
     val hasRect = remember(ver) { Prefs.candleRect(ctx) != null }
+    val showFrame = remember(ver) { Prefs.isCandleShowFrame(ctx) }
     val overlayRunning by ServiceState.running.collectAsStateWithLifecycle()
     val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -111,8 +112,10 @@ fun CandleGuardScreen(
                             enabled = enabled,
                             hasRect = hasRect,
                             portrait = portrait,
+                            showFrame = showFrame,
                             onToggle = onToggle,
-                            onAdjust = onAdjust
+                            onAdjust = onAdjust,
+                            onShowFrame = { Prefs.setCandleShowFrame(ctx, it) }
                         )
                     }
                 }
@@ -128,8 +131,10 @@ fun CandleGuardScreen(
                     enabled = enabled,
                     hasRect = hasRect,
                     portrait = portrait,
+                    showFrame = showFrame,
                     onToggle = onToggle,
-                    onAdjust = onAdjust
+                    onAdjust = onAdjust,
+                    onShowFrame = { Prefs.setCandleShowFrame(ctx, it) }
                 )
             }
         }
@@ -141,8 +146,10 @@ private fun GuardControls(
     enabled: Boolean,
     hasRect: Boolean,
     portrait: Boolean,
+    showFrame: Boolean,
     onToggle: (Boolean) -> Unit,
-    onAdjust: () -> Unit
+    onAdjust: () -> Unit,
+    onShowFrame: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchRow(
@@ -169,6 +176,13 @@ private fun GuardControls(
                 text = status,
                 style = MaterialTheme.typography.bodySmall,
                 color = color
+            )
+            // 调试边框（默认关）：开启后在拦截层外加红框 + 阴影，方便肉眼确认遮挡范围
+            SwitchRow(
+                title = "显示遮挡区域边框",
+                description = "调试用：红框 + 阴影标出实际拦截范围（默认关闭）",
+                checked = showFrame,
+                onCheckedChange = onShowFrame
             )
         }
     }

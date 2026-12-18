@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -19,18 +21,17 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.ImageView
 import androidx.core.app.NotificationCompat
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.CandleInterceptOverlay
 import com.Skyhelp.tasker.core.GameWatcher
 import com.Skyhelp.tasker.core.IconStore
+import com.Skyhelp.tasker.core.OverlayIconView
 import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.core.ServiceState
 import kotlin.math.abs
@@ -76,7 +77,8 @@ class UhidService : Service() {
     }
 
     private var wm: WindowManager? = null
-    private var overlayView: ImageView? = null
+    private var overlayView: OverlayIconView? = null
+    private var defaultIconBitmap: Bitmap? = null
     private var overlayLp: WindowManager.LayoutParams? = null
     private var positioner: OverlayPositioner? = null
     private var dragListener: DragClickTouchListener? = null
@@ -318,13 +320,11 @@ class UhidService : Service() {
         }
         this.wm = wm
 
-        val themed = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault)
         val listener = DragClickTouchListener()
         val btnPx = sizePx()
 
-        // 纯透明图标：不加背景色，保留 icon.png 自带的透明通道
-        val b = ImageView(themed).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        // 纯透明插画图标 + 贴合轮廓的投影（不叠背景色，保留 icon.png 的透明通道）
+        val b = OverlayIconView(this).apply {
             contentDescription = "发送 Shift"
             setOnTouchListener(listener)
         }
@@ -414,7 +414,14 @@ class UhidService : Service() {
         val v = overlayView ?: return
         val spec = if (collapsed) IconStore.SPEC_EDGE else Prefs.overlaySize(this).iconSpec
         val bmp = IconStore.loadOverlay(this, spec)
-        if (bmp != null) v.setImageBitmap(bmp) else v.setImageResource(R.drawable.icon)
+        if (bmp != null) {
+            v.setIcon(bmp)
+        } else {
+            // 未自定义图标：用内置 icon.png（解码一次缓存；阴影由 View 内部生成）
+            val def = defaultIconBitmap ?: BitmapFactory.decodeResource(resources, R.drawable.icon)
+                .also { defaultIconBitmap = it }
+            v.setIcon(def)
+        }
     }
 
     // ---------------------------------------------------------------- 贴边收纳
@@ -702,6 +709,7 @@ class UhidService : Service() {
             }
         }
         overlayView = null
+        defaultIconBitmap = null
         worker.shutdown()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
