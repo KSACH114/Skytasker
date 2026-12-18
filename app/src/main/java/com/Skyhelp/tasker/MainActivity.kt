@@ -1,10 +1,15 @@
 package com.Skyhelp.tasker
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.ui.navigation.SkytaskerApp
@@ -28,7 +33,19 @@ class MainActivity : ComponentActivity() {
         AppLog.i("App 启动")
 
         setContent {
-            SkytaskerTheme {
+            // 全局外观：亮色 / 暗色 / 纯黑（设置 → 个性化 → 外观 手动选择）
+            val ver by Prefs.changed.collectAsStateWithLifecycle()
+            val themeMode = remember(ver) { Prefs.themeMode(this@MainActivity) }
+            // 窗口底色跟随主题（纯黑 = #000000）：否则预测性返回 / 页面位移时露出的窗口底色会闪白
+            SideEffect {
+                val bg = when (themeMode) {
+                    Prefs.ThemeMode.BLACK -> 0xFF000000.toInt()
+                    Prefs.ThemeMode.DARK -> 0xFF1A1C1E.toInt()
+                    Prefs.ThemeMode.LIGHT -> 0xFFFCFCFF.toInt()
+                }
+                window.setBackgroundDrawable(ColorDrawable(bg))
+            }
+            SkytaskerTheme(themeMode = themeMode) {
                 SkytaskerApp(vm)
             }
         }

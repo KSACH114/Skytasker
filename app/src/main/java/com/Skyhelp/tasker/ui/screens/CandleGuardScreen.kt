@@ -4,7 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.drawBehind
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.Skyhelp.tasker.MainViewModel
@@ -174,7 +174,7 @@ private fun GuardControls(
     }
 }
 
-/** 游戏画面示意（参照原型 gamesim：天空渐变 + 云 + 山丘 + 悬浮按钮 + 右侧蜡烛区遮挡） */
+/** 游戏画面示意：天空渐变 + 云 + 山丘 + 左上角蜡烛区遮挡（蜡烛图标 + 可收集红点；不画悬浮按钮） */
 @Composable
 private fun CandleGuardSchematic(active: Boolean, modifier: Modifier = Modifier) {
     Box(
@@ -213,60 +213,64 @@ private fun CandleGuardSchematic(active: Boolean, modifier: Modifier = Modifier)
             )
         }
 
-        // 左上角标签
-        Text(
-            text = "游戏画面示意",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0x8C143C5A),
+        // 左上角：蜡烛区 —— 蜡烛图标（+ 右上角可收集红点）在底层，透明遮罩（虚线框）盖在蜡烛上方
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(10.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.45f))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        )
-
-        // 左下角：悬浮按钮示意
-        Image(
-            painter = painterResource(R.drawable.icon),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 12.dp)
-                .size(40.dp)
-        )
-
-        // 右侧中：蜡烛区 + 透明遮挡层（虚线框）
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 16.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = if (active) 0.55f else 0.20f))
-                .drawBehind {
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = Stroke(
-                            width = 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                        ),
-                        cornerRadius = CornerRadius(10.dp.toPx())
+                .padding(start = 12.dp, top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 36.dp, height = 48.dp)
+                    .padding(3.dp)
+            ) {
+                // 底层：蜡烛图标 + 右上角小红点（表示可收集）
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_candle_hud),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE53935))
                     )
                 }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 上层：透明遮挡层（半透明底 + 虚线框），盖住蜡烛
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = if (active) 0.55f else 0.20f))
+                        .drawBehind {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.92f),
+                                style = Stroke(
+                                    width = 1.5.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                                ),
+                                cornerRadius = CornerRadius(10.dp.toPx())
+                            )
+                        }
+                )
+            }
+            Column {
                 Text(
                     text = "蜡烛区",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF123A57),
-                    textAlign = TextAlign.Center
+                    color = Color(0xFF123A57)
                 )
                 Text(
                     text = if (active) "透明遮挡 · 点不到" else "点不到",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF0B3B8C),
-                    textAlign = TextAlign.Center
+                    color = Color(0xFF0B3B8C)
                 )
             }
         }

@@ -1,5 +1,8 @@
 package com.Skyhelp.tasker.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,12 +26,12 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,29 +40,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.Skyhelp.tasker.MainViewModel
 import com.Skyhelp.tasker.R
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.Prefs
+import com.Skyhelp.tasker.core.tasks.TaskRepository
+import com.Skyhelp.tasker.core.tasks.TaskUiState
 import com.Skyhelp.tasker.ui.components.GameTargetDialog
 import com.Skyhelp.tasker.ui.components.LogPanel
 import com.Skyhelp.tasker.ui.components.ShizukuStatusCard
 import com.Skyhelp.tasker.ui.components.SwitchRow
+import com.Skyhelp.tasker.ui.theme.LocalSuccessColor
 
 /**
  * 主界面。
  *
  * - Shizuku 方案：Shizuku 状态 → 悬浮窗开关 → 行为开关 → 运行日志（保持原样）
- * - 低门槛方案（beta）：大卡片式主页（大按钮 + 大图标 + 背景色填充），不放任何描述文字；
- *   横屏/宽屏自动改为左右分栏；自动跳转光遇开启后才显示「目标版本」选择入口。
+ * - 低门槛方案（beta）：大卡片式主页（无开关、整卡可点、大图标 + 背景色填充），
+ *   顶部标题 + 今日任务同步进度圈；大卡片面积 = 三个小卡片面积；横屏左右分栏。
  *
  * 提示一律走日志（不弹 Toast）。
  */
@@ -79,7 +87,7 @@ fun HomeScreen(
     val taskAlways = remember(ver) { Prefs.isTaskAlwaysVisible(context) }
     val target = remember(ver) { Prefs.gameTarget(context) }
     val lowBeta = scheme == Prefs.Scheme.LOW_BETA
-    // 打开「自动跳转光遇」开关时弹一次版本选择弹窗
+    // 自动跳转光遇弹窗（开启/修改版本/关闭）
     var showTargetDialog by remember { mutableStateOf(false) }
 
     if (showTargetDialog) {
@@ -90,7 +98,12 @@ fun HomeScreen(
                 showTargetDialog = false
                 AppLog.i("自动跳转光遇：已选择${t.label}")
             },
-            onDismiss = { showTargetDialog = false }
+            onDismiss = { showTargetDialog = false },
+            onDisable = if (autoLaunch) ({
+                Prefs.setAutoLaunchGame(context, false)
+                showTargetDialog = false
+                AppLog.i("已关闭自动跳转光遇")
+            }) else null
         )
     }
 
@@ -104,10 +117,7 @@ fun HomeScreen(
             onToggleOverlay = { if (overlayRunning) vm.stopOverlay() else vm.startOverlay() },
             onTaskAlways = { Prefs.setTaskAlwaysVisible(context, it) },
             onAutoOpen = { Prefs.setAutoOpenOverlay(context, it) },
-            onAutoLaunch = { on ->
-                if (on) showTargetDialog = true else Prefs.setAutoLaunchGame(context, false)
-            },
-            onEditTarget = { showTargetDialog = true },
+            onAutoLaunchClick = { showTargetDialog = true },
             modifier = modifier
         )
         return
@@ -124,11 +134,8 @@ fun HomeScreen(
             connected = shizuku.connected,
             onGrantClick = {
                 when {
-                    // 已连接时卡片主体不可点，这里只是兜底
                     shizuku.connected -> Unit
-                    // 服务在跑、只是本 App 未授权 → 弹系统授权框
                     shizuku.alive -> vm.requestShizukuPermission()
-                    // 服务没跑 / 权限不足 → 统一去 设置 → 权限与隐私（不再跳教程页）
                     else -> {
                         AppLog.e("未连接 Shizuku：请先安装并启动 Shizuku / SUI 服务")
                         onOpenPrivacy()
@@ -157,7 +164,6 @@ fun HomeScreen(
             )
         }
 
-        // ---- 两个行为开关（与 设置 → 软件行为设置 同一份偏好，两处同步）----
         SwitchRow(
             title = "自动打开悬浮窗",
             description = "下次打开 Skytasker 时自动显示悬浮按钮",
@@ -174,14 +180,11 @@ fun HomeScreen(
             }
         )
 
-        // ---- 运行日志 ----
         Text(
             text = "运行日志",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        // 日志区占据剩余空间
         LogPanel(
             modifier = Modifier
                 .fillMaxWidth()
@@ -191,8 +194,27 @@ fun HomeScreen(
 }
 
 // ================================================================
-// 低门槛方案主页：大卡片 / 大图标 / 背景色填充，无描述文字，横屏自适应
+// 低门槛方案主页：标题 + 同步进度圈 + 大卡片（无开关），横屏自适应
 // ================================================================
+
+/** 小卡片高度 & 间距；大卡片高度 = 3 张小卡片 + 2 个间距 → 面积相等 */
+private val SMALL_CARD_H: Dp = 84.dp
+private val CARD_GAP: Dp = 12.dp
+private val HERO_CARD_H: Dp = SMALL_CARD_H * 3 + CARD_GAP * 2
+
+/** MD3 语义色：开启（高亮）底色 —— 亮色用 primary（深色），暗色/纯黑用 primaryContainer（深色容器） */
+@Composable
+private fun md3ActiveContainer(): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (dark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+}
+
+/** MD3 语义色：开启（高亮）前景色 */
+@Composable
+private fun md3ActiveContent(): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
+}
 
 @Composable
 private fun LowBetaHome(
@@ -204,106 +226,198 @@ private fun LowBetaHome(
     onToggleOverlay: () -> Unit,
     onTaskAlways: (Boolean) -> Unit,
     onAutoOpen: (Boolean) -> Unit,
-    onAutoLaunch: (Boolean) -> Unit,
-    onEditTarget: () -> Unit,
+    onAutoLaunchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ctx = LocalContext.current
+    val taskState by TaskRepository.get(ctx).state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        TaskRepository.get(ctx).ensureLoaded()
+    }
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        if (wide) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 标题 + 今日任务同步进度圈
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OverlayHeroCard(
-                    running = overlayRunning,
-                    onToggle = onToggleOverlay,
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .height(240.dp)
+                Text(
+                    text = "主页",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f)
                 )
-                Column(
-                    modifier = Modifier.weight(1.1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                TaskSyncIndicator(state = taskState)
+            }
+
+            if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    OverlayHeroCard(
+                        running = overlayRunning,
+                        onToggle = onToggleOverlay,
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(HERO_CARD_H)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1.1f),
+                        verticalArrangement = Arrangement.spacedBy(CARD_GAP)
+                    ) {
+                        BigToggleCard(
+                            title = "任务常驻显示",
+                            icon = Icons.AutoMirrored.Filled.List,
+                            checked = taskAlways,
+                            onClick = { onTaskAlways(!taskAlways) },
+                            modifier = Modifier.height(SMALL_CARD_H)
+                        )
+                        BigToggleCard(
+                            title = "自动打开悬浮窗",
+                            icon = Icons.Filled.Home,
+                            checked = autoOpen,
+                            onClick = { onAutoOpen(!autoOpen) },
+                            modifier = Modifier.height(SMALL_CARD_H)
+                        )
+                        BigToggleCard(
+                            title = if (autoLaunch) "自动跳转光遇 · ${target.label}" else "自动跳转光遇",
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            checked = autoLaunch,
+                            onClick = onAutoLaunchClick,
+                            modifier = Modifier.height(SMALL_CARD_H)
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                    OverlayHeroCard(
+                        running = overlayRunning,
+                        onToggle = onToggleOverlay,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(HERO_CARD_H)
+                    )
                     BigToggleCard(
                         title = "任务常驻显示",
                         icon = Icons.AutoMirrored.Filled.List,
                         checked = taskAlways,
-                        onCheckedChange = onTaskAlways
+                        onClick = { onTaskAlways(!taskAlways) },
+                        modifier = Modifier.height(SMALL_CARD_H)
                     )
                     BigToggleCard(
                         title = "自动打开悬浮窗",
                         icon = Icons.Filled.Home,
                         checked = autoOpen,
-                        onCheckedChange = onAutoOpen
+                        onClick = { onAutoOpen(!autoOpen) },
+                        modifier = Modifier.height(SMALL_CARD_H)
                     )
                     BigToggleCard(
-                        title = "自动跳转光遇",
+                        title = if (autoLaunch) "自动跳转光遇 · ${target.label}" else "自动跳转光遇",
                         icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         checked = autoLaunch,
-                        onCheckedChange = onAutoLaunch
+                        onClick = onAutoLaunchClick,
+                        modifier = Modifier.height(SMALL_CARD_H)
                     )
-                    if (autoLaunch) {
-                        TargetSelector(target = target, onClick = onEditTarget)
-                    }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                OverlayHeroCard(
-                    running = overlayRunning,
-                    onToggle = onToggleOverlay,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(190.dp)
-                )
-                BigToggleCard(
-                    title = "任务常驻显示",
-                    icon = Icons.AutoMirrored.Filled.List,
-                    checked = taskAlways,
-                    onCheckedChange = onTaskAlways
-                )
-                BigToggleCard(
-                    title = "自动打开悬浮窗",
-                    icon = Icons.Filled.Home,
-                    checked = autoOpen,
-                    onCheckedChange = onAutoOpen
-                )
-                BigToggleCard(
-                    title = "自动跳转光遇",
-                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    checked = autoLaunch,
-                    onCheckedChange = onAutoLaunch
-                )
-                if (autoLaunch) {
-                    TargetSelector(target = target, onClick = onEditTarget)
                 }
             }
         }
     }
 }
 
-/** 悬浮窗大卡片：整卡可点，背景色随运行状态变化，大图标 + 大标题 + 大开关 */
+/** 今日任务同步状态进度圈（MD3 CircularProgressIndicator + 进度缓动动画） */
+@Composable
+private fun TaskSyncIndicator(state: TaskUiState, modifier: Modifier = Modifier) {
+    val loading = state is TaskUiState.Loading
+    val progress: Float
+    val color: Color
+    val label: String
+    when (state) {
+        is TaskUiState.Loading -> {
+            progress = 0f
+            color = MaterialTheme.colorScheme.primary
+            label = "同步中"
+        }
+
+        is TaskUiState.Ready -> {
+            if (state.fromCache) {
+                progress = 0.6f
+                color = MaterialTheme.colorScheme.tertiary
+                label = "使用缓存"
+            } else {
+                progress = 1f
+                color = LocalSuccessColor.current
+                label = "今日任务已同步"
+            }
+        }
+
+        is TaskUiState.Empty -> {
+            progress = 0.5f
+            color = MaterialTheme.colorScheme.outline
+            label = "暂无任务"
+        }
+
+        is TaskUiState.Error -> {
+            progress = 0.25f
+            color = MaterialTheme.colorScheme.error
+            label = "同步失败"
+        }
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 3.dp,
+                color = color
+            )
+        } else {
+            val animated by animateFloatAsState(
+                targetValue = progress,
+                animationSpec = tween(durationMillis = 600),
+                label = "taskSyncProgress"
+            )
+            CircularProgressIndicator(
+                progress = { animated },
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 3.dp,
+                color = color,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color
+        )
+    }
+}
+
+/** 悬浮窗大卡片：整卡可点，背景色随运行状态 MD3 动画过渡，大图标 + 大标题（无开关） */
 @Composable
 private fun OverlayHeroCard(
     running: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val container: Color = if (running) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceVariant
-    val onContainer: Color = if (running) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurface
+    val activeBg = md3ActiveContainer()
+    val activeFg = md3ActiveContent()
+    val container by animateColorAsState(
+        targetValue = if (running) activeBg else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(durationMillis = 400),
+        label = "heroCardBg"
+    )
+    val onContainer: Color = if (running) activeFg else MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = modifier.clickable(onClick = onToggle),
         shape = RoundedCornerShape(28.dp),
@@ -313,7 +427,8 @@ private fun OverlayHeroCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
         ) {
             Box(
                 modifier = Modifier
@@ -329,65 +444,61 @@ private fun OverlayHeroCard(
                     contentScale = ContentScale.Fit
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = if (running) "关闭悬浮窗" else "显示悬浮窗",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = onContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = running,
-                    onCheckedChange = { onToggle() }
-                )
-            }
+            Text(
+                text = if (running) "关闭悬浮窗" else "显示悬浮窗",
+                style = MaterialTheme.typography.headlineSmall,
+                color = onContainer
+            )
         }
     }
 }
 
-/** 大号开关卡片：大图标 + 标题 + 开关，整卡可点，背景色填充，无描述文字 */
+/** 大号开关卡片：大图标 + 标题，整卡可点，背景色填充（无开关） */
 @Composable
 private fun BigToggleCard(
     title: String,
     icon: ImageVector,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val container: Color = if (checked) MaterialTheme.colorScheme.secondaryContainer
-    else MaterialTheme.colorScheme.surfaceVariant
-    val onContainer: Color = if (checked) MaterialTheme.colorScheme.onSecondaryContainer
-    else MaterialTheme.colorScheme.onSurface
+    val activeBg = md3ActiveContainer()
+    val activeFg = md3ActiveContent()
+    val container by animateColorAsState(
+        targetValue = if (checked) activeBg else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(durationMillis = 400),
+        label = "cardBg"
+    )
+    val onContainer: Color = if (checked) activeFg else MaterialTheme.colorScheme.onSurfaceVariant
+    val iconTint: Color = if (checked) activeFg else MaterialTheme.colorScheme.primary
+    val iconBg: Color = if (checked) activeFg.copy(alpha = 0.20f)
+    else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = container)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .fillMaxSize()
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Text(
@@ -396,21 +507,6 @@ private fun BigToggleCard(
                 color = onContainer,
                 modifier = Modifier.weight(1f)
             )
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
         }
-    }
-}
-
-/** 自动跳转光遇开启后才出现的目标版本选择入口 */
-@Composable
-private fun TargetSelector(target: Prefs.GameTarget, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text("目标版本：${target.label}（点击修改）")
     }
 }

@@ -97,7 +97,7 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit, modifier: Modifier = Modifie
         )
         SettingsEntry(
             title = "个性化",
-            subtitle = "悬浮按钮大小、透明度、贴边收纳、图标",
+            subtitle = "外观主题、悬浮按钮大小、透明度、贴边收纳、图标",
             onClick = { onOpen(SettingsRoute.PERSONALIZE) }
         )
         SettingsEntry(
@@ -423,6 +423,7 @@ fun PersonalizeSettingsPage(onBack: () -> Unit) {
     val appCtx = ctx.applicationContext
     val ver by Prefs.changed.collectAsStateWithLifecycle()
     val size = remember(ver) { Prefs.overlaySize(ctx) }
+    val themeMode = remember(ver) { Prefs.themeMode(ctx) }
     val alpha = remember(ver) { Prefs.overlayAlpha(ctx) }
     val edge = remember(ver) { Prefs.isEdgeSnap(ctx) }
     val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
@@ -448,6 +449,18 @@ fun PersonalizeSettingsPage(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
+            PrefBlock("外观", "手动选择亮色 / 暗色 / 纯黑（AMOLED 暗色）")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Prefs.ThemeMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = themeMode == m,
+                        onClick = { Prefs.setThemeMode(ctx, m) },
+                        label = { Text(m.label) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
             PrefBlock("悬浮按钮外观", "下面是软件内预览，实际效果与悬浮窗一致")
             Row(
                 modifier = Modifier.fillMaxWidth(),

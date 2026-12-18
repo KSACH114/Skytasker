@@ -26,7 +26,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.CandleInterceptOverlay
@@ -713,17 +712,13 @@ class UhidService : Service() {
     private fun isPortrait(): Boolean =
         resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    /** 竖屏不显示任务面板：提示用户横屏（防抖，连点不刷屏） */
+    /** 竖屏不显示任务面板：只记日志（K 决定不给界面提示，防抖保留） */
     private fun showPortraitHint() {
         val now = SystemClock.uptimeMillis()
         if (now - lastPortraitHintAt < PORTRAIT_HINT_DEBOUNCE_MS) return
         lastPortraitHintAt = now
-        Log.i(TAG, "[PANEL] 竖屏不显示任务面板，仅提示")
+        Log.i(TAG, "[PANEL] 竖屏不显示任务面板（仅记日志）")
         AppLog.w("请横屏后再打开任务面板")
-        try {
-            Toast.makeText(applicationContext, "请横屏后使用任务面板", Toast.LENGTH_SHORT).show()
-        } catch (_: Throwable) {
-        }
     }
 
     /** 偏好变化 / 服务启动 / 旋转：按「常驻显示」开关与方向重置面板与按钮显隐 */

@@ -54,6 +54,7 @@ object Prefs {
     private const val KEY_CANDLE_ADJUSTING = "candle_adjusting"
     private const val KEY_SCHEME = "scheme"
     private const val KEY_TASK_ALWAYS_VISIBLE = "task_always_visible"
+    private const val KEY_THEME_MODE = "theme_mode"
 
     /** 悬浮按钮大小三档（dp） */
     enum class OverlaySize(val id: String, val dp: Int) {
@@ -84,6 +85,18 @@ object Prefs {
         companion object {
             fun parse(id: String?): GameTarget =
                 entries.firstOrNull { it.id == id } ?: AUTO
+        }
+    }
+
+    /** 全局外观：亮色 / 暗色 / 纯黑（AMOLED 暗色），手动选择 */
+    enum class ThemeMode(val id: String, val label: String) {
+        LIGHT("light", "亮色"),
+        DARK("dark", "暗色"),
+        BLACK("black", "纯黑");
+
+        companion object {
+            fun parse(id: String?): ThemeMode =
+                entries.firstOrNull { it.id == id } ?: DARK
         }
     }
 
@@ -304,6 +317,16 @@ object Prefs {
 
     fun setTaskAlwaysVisible(c: Context, v: Boolean) {
         sp(c).edit().putBoolean(KEY_TASK_ALWAYS_VISIBLE, v).apply()
+        bump()
+    }
+
+    // ---------------------------------------------------------------- 外观主题
+
+    fun themeMode(c: Context): ThemeMode =
+        ThemeMode.parse(sp(c).getString(KEY_THEME_MODE, ThemeMode.DARK.id))
+
+    fun setThemeMode(c: Context, m: ThemeMode) {
+        sp(c).edit().putString(KEY_THEME_MODE, m.id).apply()
         bump()
     }
 }
