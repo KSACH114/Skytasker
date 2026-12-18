@@ -66,6 +66,7 @@ enum class SettingsRoute(val title: String) {
     BEHAVIOR("软件行为设置"),
     PERSONALIZE("个性化"),
     PRIVACY("权限与隐私"),
+    THANKS("感谢列表"),
     ABOUT("关于")
 }
 
@@ -102,6 +103,11 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit, modifier: Modifier = Modifie
             title = "权限与隐私",
             subtitle = "悬浮窗 / 通知 / Shizuku",
             onClick = { onOpen(SettingsRoute.PRIVACY) }
+        )
+        SettingsEntry(
+            title = "感谢列表",
+            subtitle = "特别感谢、开源项目与框架",
+            onClick = { onOpen(SettingsRoute.THANKS) }
         )
         SettingsEntry(
             title = "关于",

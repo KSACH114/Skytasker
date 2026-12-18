@@ -69,6 +69,7 @@ import com.Skyhelp.tasker.ui.screens.SchemeSettingsPage
 import com.Skyhelp.tasker.ui.screens.SettingsRoute
 import com.Skyhelp.tasker.ui.screens.SettingsScreen
 import com.Skyhelp.tasker.ui.screens.ShizukuGuideScreen
+import com.Skyhelp.tasker.ui.screens.ThanksScreen
 import com.Skyhelp.tasker.ui.screens.TutorialScreen
 import com.Skyhelp.tasker.ui.screens.TutorialUsageScreen
 import com.Skyhelp.tasker.ui.screens.WelcomeScreen
@@ -84,7 +85,7 @@ private enum class HomeTab(val labelRes: Int, val icon: ImageVector) {
 
 /** 全屏二级页（设置子页 / 教程两篇 / 蜡烛遮挡区域调整 / 关于） */
 private enum class SubPage {
-    SETTINGS_SCHEME, SETTINGS_BEHAVIOR, SETTINGS_PERSONALIZE, SETTINGS_PRIVACY, SETTINGS_ABOUT,
+    SETTINGS_SCHEME, SETTINGS_BEHAVIOR, SETTINGS_PERSONALIZE, SETTINGS_PRIVACY, SETTINGS_THANKS, SETTINGS_ABOUT,
     GUIDE_SHIZUKU, GUIDE_USAGE,
     CANDLE_ADJUST
 }
@@ -94,6 +95,7 @@ private fun SettingsRoute.toSub(): SubPage = when (this) {
     SettingsRoute.BEHAVIOR -> SubPage.SETTINGS_BEHAVIOR
     SettingsRoute.PERSONALIZE -> SubPage.SETTINGS_PERSONALIZE
     SettingsRoute.PRIVACY -> SubPage.SETTINGS_PRIVACY
+    SettingsRoute.THANKS -> SubPage.SETTINGS_THANKS
     SettingsRoute.ABOUT -> SubPage.SETTINGS_ABOUT
 }
 
@@ -349,6 +351,7 @@ private fun SubPageContent(sub: SubPage, vm: MainViewModel, onBack: () -> Unit) 
         SubPage.SETTINGS_BEHAVIOR -> BehaviorSettingsPage(onBack = onBack)
         SubPage.SETTINGS_PERSONALIZE -> PersonalizeSettingsPage(onBack = onBack)
         SubPage.SETTINGS_PRIVACY -> PrivacySettingsPage(vm = vm, onBack = onBack)
+        SubPage.SETTINGS_THANKS -> ThanksScreen(onBack = onBack)
         SubPage.SETTINGS_ABOUT -> AboutScreen(onBack = onBack)
         SubPage.GUIDE_SHIZUKU -> ShizukuGuideScreen(onBack = onBack)
         SubPage.GUIDE_USAGE -> TutorialUsageScreen(onBack = onBack)
