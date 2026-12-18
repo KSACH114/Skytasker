@@ -24,6 +24,10 @@ import android.view.WindowManager
  *   2) frame 窗口（可选）：比矩形外扩一圈（NOT_TOUCHABLE），画红色边框 + 外阴影，
  *      方便肉眼判断拦截区域；**默认关闭**，由蜡烛守护页的「显示遮挡区域边框」开关控制
  *      （[Prefs.isCandleShowFrame]），切换后由 refresh() 增删 frame 窗口
+ *
+ * ⚠️ 窗口层级：同为 TYPE_APPLICATION_OVERLAY 的窗口按 add 先后排层，本层窗口（hit）会吃掉矩形内触摸。
+ * 本层每次（重）建后 [windowGeneration] 自增，UhidService 凭它把悬浮按钮重新 add 回 WindowManager
+ * 提到栈顶，保证悬浮按钮在遮挡层上方、可被点击/拖动。
  */
 class CandleInterceptOverlay(private val ctx: Context) {
 
@@ -42,6 +46,14 @@ class CandleInterceptOverlay(private val ctx: Context) {
     private var frameView: FrameView? = null
     private var lpHit: WindowManager.LayoutParams? = null
     private var lpFrame: WindowManager.LayoutParams? = null
+
+    /**
+     * 每成功创建一轮拦截层窗口自增。
+     * 同类型（TYPE_APPLICATION_OVERLAY）窗口的层级只由 add 顺序决定，后加的在上层；
+     * 拦截层窗口后建会盖住悬浮按钮并吃掉触摸 → UhidService 据此把悬浮按钮重新提到栈顶。
+     */
+    var windowGeneration: Int = 0
+        private set
 
     private fun density(): Float = ctx.resources.displayMetrics.density
 
@@ -139,7 +151,8 @@ class CandleInterceptOverlay(private val ctx: Context) {
             lpHit = hLp
             frameView = frame
             lpFrame = frameLp
-            Log.i(TAG, "[CANDLE] 拦截层窗口已创建 frame=$showFrame")
+            windowGeneration++
+            Log.i(TAG, "[CANDLE] 拦截层窗口已创建 frame=$showFrame gen=$windowGeneration")
         } catch (t: Throwable) {
             Log.e(TAG, "[CANDLE] 添加拦截层失败", t)
             AppLog.e("蜡烛守护拦截层创建失败：$t")

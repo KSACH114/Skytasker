@@ -84,6 +84,8 @@ class UhidService : Service() {
     private var dragListener: DragClickTouchListener? = null
     private var displayListener: DisplayManager.DisplayListener? = null
     private var candleGuard: CandleInterceptOverlay? = null
+    /** 已同步过的拦截层窗口代数（变化 = 拦截层刚重建，需把悬浮按钮提到窗口栈顶） */
+    private var candleGuardGen = 0
     private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     /** 贴边收起状态（不持久化，重启服务默认展开） */
@@ -176,7 +178,7 @@ class UhidService : Service() {
 
         addOverlayIfNeeded()
         applyOverlayPrefs()
-        candleGuard?.refresh()
+        refreshCandleGuard()
         ensureKeyboardAsync()
         Log.i(TAG, "[SVC] Shizuku alive=${ShizukuBridge.isAlive()} vkbd=${ShizukuBridge.vkbdPath(this)}")
 
@@ -193,7 +195,7 @@ class UhidService : Service() {
         val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             main.post {
                 applyOverlayPrefs()
-                candleGuard?.refresh()
+                refreshCandleGuard()
             }
         }
         sp.registerOnSharedPreferenceChangeListener(l)
@@ -380,6 +382,38 @@ class UhidService : Service() {
         }
     }
 
+    /**
+     * 刷新蜡烛守护拦截层；拦截层窗口一旦（重）建就把它压回悬浮按钮下面。
+     * 见 [CandleInterceptOverlay.windowGeneration] / [raiseOverlayToTop]。
+     */
+    private fun refreshCandleGuard() {
+        val g = candleGuard ?: return
+        g.refresh()
+        if (g.windowGeneration != candleGuardGen) {
+            candleGuardGen = g.windowGeneration
+            raiseOverlayToTop()
+        }
+    }
+
+    /**
+     * 把悬浮按钮提到同类型窗口栈顶。
+     * TYPE_APPLICATION_OVERLAY 之间没有 z-order API，只能 remove + add 重排；
+     * 否则后建的蜡烛守护 hit 窗口会盖在按钮上方并吃掉触摸，导致悬浮按钮点不到/拖不动。
+     * 复用同一个 View / LayoutParams（触摸监听、位置、尺寸都不变）。
+     */
+    private fun raiseOverlayToTop() {
+        val v = overlayView ?: return
+        val lp = overlayLp ?: return
+        val w = wm ?: return
+        try {
+            w.removeView(v)
+            w.addView(v, lp)
+            Log.i(TAG, "[OVERLAY] 已提到窗口栈顶（位于蜡烛守护拦截层之上）")
+        } catch (t: Throwable) {
+            Log.w(TAG, "[OVERLAY] 提到栈顶失败: $t")
+        }
+    }
+
     /** 应用个性化偏好：尺寸 / 透明度 / 自定义图标 */
     private fun applyOverlayPrefs() {
         val v = overlayView ?: return
@@ -502,7 +536,7 @@ class UhidService : Service() {
 
     /** 屏幕尺寸/方向变化：按相对比例重算位置并平滑归位 */
     private fun applyScreenChange() {
-        candleGuard?.refresh() // 遮挡层按比例重新对齐（窗口只覆盖矩形本身）
+        refreshCandleGuard() // 遮挡层按比例重新对齐（窗口只覆盖矩形本身）
         val p = positioner ?: return
         // 先按「变化前」的尺寸算出相对比例
         val (rx, ry) = p.absToRel()
