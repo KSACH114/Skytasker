@@ -64,8 +64,8 @@ class UhidService : Service() {
         private const val TAG = "SkyUhid"
         private const val CHANNEL_ID = "uhid_fgs"
         private const val NOTIF_ID = 101
-        /** 两次发送的最小间隔：vkbd 一次完整执行约 1~2s，间隔太短会前后重叠 */
-        private const val DEBOUNCE_MS = 2000L
+        /** 两次发送的最小间隔：vkbd 一次按键约 20ms，仅作防误触双发（原 2000ms 是按旧 500ms 按住时长定的，太卡手） */
+        private const val DEBOUNCE_MS = 100L
         /** 长按判定时长 */
         private const val LONG_PRESS_MS = 500L
         /** 贴边收纳：窄条宽 / 高（dp）；松手时 relX 落在此阈值内即收纳 */
@@ -97,7 +97,10 @@ class UhidService : Service() {
     private var pendingExit: Runnable? = null
     private var usageWarned = false
 
+    /** 键盘启动 + 发键共用的单线程（保证顺序：先建好常驻会话再写 stdin，不会并发建两份） */
     private val worker = Executors.newSingleThreadExecutor()
+    /** 退出检测专用线程：Shizuku pidof 同步调用最长等 3s，不能和发键挤同一线程 */
+    private val pollWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile
@@ -125,7 +128,7 @@ class UhidService : Service() {
                 return
             }
             val pkgs = GameWatcher.targetPackages(ctx)
-            worker.execute {
+            pollWorker.execute {
                 val running = if (lowBeta) GameWatcher.isGameForeground(ctx, pkgs)
                 else GameWatcher.isAnyRunning(pkgs)
                 main.post { onGamePoll(running) }
@@ -745,6 +748,7 @@ class UhidService : Service() {
         overlayView = null
         defaultIconBitmap = null
         worker.shutdown()
+        pollWorker.shutdown()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
