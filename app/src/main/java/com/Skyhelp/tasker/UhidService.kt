@@ -30,6 +30,7 @@ import androidx.core.app.NotificationCompat
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.CandleInterceptOverlay
 import com.Skyhelp.tasker.core.GameWatcher
+import com.Skyhelp.tasker.core.Haptics
 import com.Skyhelp.tasker.core.IconStore
 import com.Skyhelp.tasker.core.OverlayIconView
 import com.Skyhelp.tasker.core.Prefs
@@ -574,6 +575,8 @@ class UhidService : Service() {
             if (dragging || collapsed) return@Runnable
             longPressed = true
             flashOverlay()
+            // 长按阈值达成反馈：API 34+ 用 GESTURE_THRESHOLD_ACTIVATE，旧设备 LONG_PRESS
+            overlayView?.let { Haptics.longPress(it) }
             sendKeyAsync(KEY_C, "long-press")
         }
 
@@ -633,9 +636,12 @@ class UhidService : Service() {
                         }
                     } else if (e.actionMasked == MotionEvent.ACTION_UP) {
                         if (collapsed) {
+                            Haptics.tick(v) // 贴边呼出：轻震
                             expandFromEdge()
                         } else if (!longPressed) {
                             flashOverlay()
+                            // 短按反馈：CONFIRM 触感（系统/厂商调校过的确认波形）
+                            Haptics.confirm(v)
                             sendKeyAsync(KEY_SHIFT, "overlay")
                         }
                     }

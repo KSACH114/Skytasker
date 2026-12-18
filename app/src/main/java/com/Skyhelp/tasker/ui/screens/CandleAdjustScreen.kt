@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.net.Uri
-import android.view.HapticFeedbackConstants
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -52,12 +51,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.CandleShotStore
+import com.Skyhelp.tasker.core.Haptics
 import com.Skyhelp.tasker.core.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -342,7 +340,6 @@ private fun AdjustOutlinedAction(
     var pressing by remember { mutableStateOf(false) }
     val holdMs = LocalViewConfiguration.current.longPressTimeoutMillis
     val view = LocalView.current
-    val haptic = LocalHapticFeedback.current
     val t = progress.value
 
     // 长按进度：按下开始填，松开 / 取消回落（时长 = 系统长按判定阈值）
@@ -370,7 +367,7 @@ private fun AdjustOutlinedAction(
                 v >= 0.33f -> 1
                 else -> stage
             }
-            if (now > stage) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (now > stage) Haptics.tick(view)
             stage = now
         }
     }
@@ -411,10 +408,13 @@ private fun AdjustOutlinedAction(
                         tryAwaitRelease()
                         pressing = false
                     },
-                    onTap = { onClick() },
+                    onTap = {
+                        Haptics.confirm(view) // 短按：CONFIRM
+                        onClick()
+                    },
                     onLongPress = {
                         if (onLongClick != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            Haptics.longPress(view) // 长按阈值达成：现代设备手势触感
                             onLongClick()
                         }
                     }
