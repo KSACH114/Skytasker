@@ -29,7 +29,7 @@ import com.Skyhelp.tasker.core.tasks.TaskUiState
  *
  * 窗口：TYPE_APPLICATION_OVERLAY + FLAG_NOT_FOCUSABLE + FLAG_NOT_TOUCHABLE（点击穿透给游戏）。
  * 位置：固定左侧、偏上（留出左上蜡烛横栏），不可拖动；横竖屏/尺寸变化按 currentWindowMetrics 重算。
- * 动画：入场从左侧渐显渐入（逐行错峰、长缓动）；退场向左淡出；图标预渲染成位图、文字布局预计算保证 60fps 观感。
+ * 动画：入场从右侧渐显渐入（逐行错峰、长缓动）；退场向右淡出；图标预渲染成位图、文字布局预计算保证 60fps 观感。
  */
 class TaskPanelOverlay(private val ctx: Context) {
 
@@ -275,7 +275,7 @@ class TaskPanelOverlay(private val ctx: Context) {
             else -> bmpCompass
         }
 
-        /** 入场：从左侧渐显渐入，逐行错峰，长缓出 */
+        /** 入场：从右侧渐显渐入，逐行错峰，长缓出 */
         fun playEnter() {
             anim?.cancel()
             if (rows.isEmpty()) {
@@ -297,7 +297,7 @@ class TaskPanelOverlay(private val ctx: Context) {
             }
         }
 
-        /** 退场：向左淡出（与入场同一套逐行错峰，连贯收拢） */
+        /** 退场：向右淡出（与入场同一套逐行错峰，连贯收拢） */
         fun playExit(onEnd: () -> Unit) {
             anim?.cancel()
             if (appear <= 0.001f) {
@@ -329,21 +329,12 @@ class TaskPanelOverlay(private val ctx: Context) {
             }
         }
 
-        private fun screenWidthPx(): Int = try {
-            wm?.currentWindowMetrics?.bounds?.width() ?: resources.displayMetrics.widthPixels
-        } catch (t: Throwable) {
-            resources.displayMetrics.widthPixels
-        }
-
-        /** 窗口最大可用宽度：屏宽 - 左右边距（不再压到 62%，长任务也完整显示） */
-        private fun maxWindowWidth(): Float =
-            (screenWidthPx() - LEFT_MARGIN_DP * 2f * density).coerceAtLeast(rowH * 4f)
-
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // 宽度完全由最长文案决定，不做任何长度截断（保证文字完整显示）
             val desiredW = if (rows.isEmpty()) 1 else {
                 var max = 0f
                 rows.forEach { max = maxOf(max, naturalRowWidth(it)) }
-                minOf(max, maxWindowWidth()).toInt().coerceAtLeast(1)
+                max.toInt().coerceAtLeast(1)
             }
             val desiredH = if (rows.isEmpty()) 1 else {
                 (rows.size * rowH + (rows.size - 1) * gap + 0.5f).toInt().coerceAtLeast(1)
@@ -354,7 +345,7 @@ class TaskPanelOverlay(private val ctx: Context) {
             rebuildRenderRows(w.toFloat())
         }
 
-        /** 按实际 View 宽度预计算每行宽度/文案/图标引用 */
+        /** 预计算每行宽度/文案/图标引用：每行宽度 = 文案自然宽度，不截断 */
         private fun rebuildRenderRows(viewW: Float) {
             if (rows.isEmpty()) {
                 renderRows = emptyList()
@@ -364,25 +355,11 @@ class TaskPanelOverlay(private val ctx: Context) {
             lastViewW = viewW
             val out = ArrayList<RenderRow>(rows.size)
             rows.forEach { row ->
-                val natural = naturalRowWidth(row)
-                val w = minOf(natural, viewW)
+                val w = naturalRowWidth(row)
                 val textX = if (row.iconRes != null) rowH * 1.065f else rowH * 0.5f
-                val rightPad = if (row.iconRes != null) rowH * 0.355f else rowH * 0.5f
-                val maxTextW = (w - textX - rightPad).coerceAtLeast(1f)
-                val title = ellipsize(row.title, maxTextW)
-                out.add(RenderRow(title, bitmapOf(row.iconRes), w, textX))
+                out.add(RenderRow(row.title, bitmapOf(row.iconRes), w, textX))
             }
             renderRows = out
-        }
-
-        private fun ellipsize(text: String, maxWidth: Float): String {
-            if (textPaint.measureText(text) <= maxWidth) return text
-            val ellipsis = "…"
-            var end = text.length
-            while (end > 0 && textPaint.measureText(text.substring(0, end) + ellipsis) > maxWidth) {
-                end--
-            }
-            return if (end <= 0) ellipsis else text.substring(0, end) + ellipsis
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -403,7 +380,8 @@ class TaskPanelOverlay(private val ctx: Context) {
                 val localT = ((appear * span) - i * ROW_STAGGER).coerceIn(0f, 1f)
                 if (localT <= 0f) continue
 
-                val translateX = -(1f - localT) * slidePx
+                // 从右侧划入（退场时向右淡出）
+                val translateX = (1f - localT) * slidePx
                 val top = i * (rowH + gap)
 
                 val save = canvas.save()

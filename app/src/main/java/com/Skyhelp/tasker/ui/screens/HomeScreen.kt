@@ -98,12 +98,7 @@ fun HomeScreen(
                 showTargetDialog = false
                 AppLog.i("自动跳转光遇：已选择${t.label}")
             },
-            onDismiss = { showTargetDialog = false },
-            onDisable = if (autoLaunch) ({
-                Prefs.setAutoLaunchGame(context, false)
-                showTargetDialog = false
-                AppLog.i("已关闭自动跳转光遇")
-            }) else null
+            onDismiss = { showTargetDialog = false }
         )
     }
 
@@ -117,7 +112,15 @@ fun HomeScreen(
             onToggleOverlay = { if (overlayRunning) vm.stopOverlay() else vm.startOverlay() },
             onTaskAlways = { Prefs.setTaskAlwaysVisible(context, it) },
             onAutoOpen = { Prefs.setAutoOpenOverlay(context, it) },
-            onAutoLaunchClick = { showTargetDialog = true },
+            onAutoLaunchClick = {
+                if (autoLaunch) {
+                    // 关闭时直接关掉，不再弹窗询问
+                    Prefs.setAutoLaunchGame(context, false)
+                    AppLog.i("已关闭自动跳转光遇")
+                } else {
+                    showTargetDialog = true
+                }
+            },
             modifier = modifier
         )
         return
