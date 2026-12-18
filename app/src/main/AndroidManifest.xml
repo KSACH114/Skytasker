@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 预留给后续每日任务数据拉取（低门槛方案仍只需要「悬浮窗」授权；当前任务数据为本地示例） -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 低门槛方案下用「使用情况访问」检测光遇是否退出（特殊应用访问，用户在系统设置里手动开启） -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

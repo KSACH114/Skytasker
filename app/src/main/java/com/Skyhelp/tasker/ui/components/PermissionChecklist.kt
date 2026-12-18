@@ -53,20 +53,23 @@ fun PermissionChecklist(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PermissionTodoItem(
-            title = "Shizuku",
-            description = if (lowBeta) "低门槛方案下不需要" else "当前方案必需，App 的全部功能都依赖它提供权限",
-            granted = perms.shizuku,
-            onGrant = {
-                if (shizukuState.alive) {
-                    vm.requestShizukuPermission()
-                } else {
-                    AppLog.e("未连接 Shizuku：请先安装并启动 Shizuku / SUI 服务")
+        // 低门槛方案：完全隐藏 Shizuku 条目与 Shizuku 教程入口（K 拍板）
+        if (!lowBeta) {
+            PermissionTodoItem(
+                title = "Shizuku",
+                description = "当前方案必需，App 的全部功能都依赖它提供权限",
+                granted = perms.shizuku,
+                onGrant = {
+                    if (shizukuState.alive) {
+                        vm.requestShizukuPermission()
+                    } else {
+                        AppLog.e("未连接 Shizuku：请先安装并启动 Shizuku / SUI 服务")
+                    }
                 }
-            }
-        )
+            )
 
-        guideLink?.invoke()
+            guideLink?.invoke()
+        }
 
         PermissionTodoItem(
             title = "悬浮窗",

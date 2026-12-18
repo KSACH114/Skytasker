@@ -20,9 +20,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.Skyhelp.tasker.core.Prefs
 
 /**
  * 教程 hub（底栏「教程」入口页）：拆成两篇，用户自己点。
@@ -34,6 +39,9 @@ fun TutorialScreen(
     onOpenUsage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ctx = LocalContext.current
+    val ver by Prefs.changed.collectAsStateWithLifecycle()
+    val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -44,11 +52,14 @@ fun TutorialScreen(
         Text(text = "教程", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(4.dp))
 
-        TutorialEntry(
-            title = "什么是 Shizuku？",
-            subtitle = "是什么 / 怎么安装 / 怎么启动 / 下载地址",
-            onClick = onOpenShizuku
-        )
+        // 低门槛方案不依赖 Shizuku：隐藏 Shizuku 教程入口
+        if (!lowBeta) {
+            TutorialEntry(
+                title = "什么是 Shizuku？",
+                subtitle = "是什么 / 怎么安装 / 怎么启动 / 下载地址",
+                onClick = onOpenShizuku
+            )
+        }
         TutorialEntry(
             title = "Skytasker 怎么用",
             subtitle = "三步上手 + 常见问题",

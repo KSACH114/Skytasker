@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.Skyhelp.tasker.MainViewModel
 import com.Skyhelp.tasker.core.AppLog
+import com.Skyhelp.tasker.core.AppRestart
 import com.Skyhelp.tasker.core.IconStore
 import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.ui.components.GameTargetDialog
@@ -188,6 +190,44 @@ fun SchemeSettingsPage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val ver by Prefs.changed.collectAsStateWithLifecycle()
     val current = remember(ver) { Prefs.scheme(ctx) }
+    var pending by remember { mutableStateOf<Prefs.Scheme?>(null) }
+
+    // 运行中切换方案：先弹注意事项，用户同意后切换并重启 App（OOBE 里选方案不重启）
+    pending?.let { target ->
+        val toLow = target == Prefs.Scheme.LOW_BETA
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(if (toLow) "切换到低门槛方案（beta）" else "切换到 Shizuku 方案") },
+            text = {
+                Text(
+                    if (toLow) {
+                        "注意事项：\n" +
+                                "1. 低门槛方案为 beta，暂只支持国服任务；\n" +
+                                "2. 只需要「悬浮窗」权限，不再需要 Shizuku；点击悬浮按钮不再发送 Shift，改为打开任务面板；\n" +
+                                "3. 每日任务数据暂为示例数据，后续接入真实数据；\n" +
+                                "4. 同意后 App 将自动重启以应用新方案。"
+                    } else {
+                        "注意事项：\n" +
+                                "1. 需要先安装并启动 Shizuku（或 SUI）并授权本 App；\n" +
+                                "2. 点击悬浮按钮恢复为发送 Shift（长按发送 C 键）；\n" +
+                                "3. 任务面板与「任务常驻显示」会关闭（偏好保留，切回低门槛仍生效）；\n" +
+                                "4. 同意后 App 将自动重启以应用新方案。"
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    Prefs.setScheme(ctx, target)
+                    AppLog.i("方案已切换为：${if (toLow) "低门槛方案（beta）" else "Shizuku 方案"}，即将重启")
+                    AppRestart.restart(ctx)
+                }) { Text("同意并切换") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text("取消") }
+            }
+        )
+    }
 
     SubScaffold("方案设置", onBack) { pad ->
         Column(
@@ -208,21 +248,26 @@ fun SchemeSettingsPage(onBack: () -> Unit) {
                 desc = "通过 Shizuku 授权，用 UHID 虚拟键盘发送按键；行为与 PC 版一致。",
                 selected = current == Prefs.Scheme.SHIZUKU,
                 enabled = true,
-                onClick = {}
+                onClick = { if (current != Prefs.Scheme.SHIZUKU) pending = Prefs.Scheme.SHIZUKU }
             )
             SchemeCard(
                 title = "低门槛方案（beta）",
-                desc = "只需要「悬浮窗」权限，完全绕过游戏、绕过各种权限索取。功能开发中，敬请期待。",
+                desc = "只需要「悬浮窗」权限，不依赖 Shizuku；点悬浮按钮打开每日任务面板（暂只支持国服）。",
                 selected = current == Prefs.Scheme.LOW_BETA,
-                enabled = false,
-                onClick = {}
+                enabled = true,
+                onClick = { if (current != Prefs.Scheme.LOW_BETA) pending = Prefs.Scheme.LOW_BETA }
+            )
+            Text(
+                text = "切换方案会先弹出注意事项，同意后 App 自动重启；首次引导（OOBE）里选择方案无需重启。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 @Composable
-private fun SchemeCard(
+internal fun SchemeCard(
     title: String,
     desc: String,
     selected: Boolean,
@@ -273,8 +318,10 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
     val autoOpen = remember(ver) { Prefs.isAutoOpenOverlay(ctx) }
     val autoLaunch = remember(ver) { Prefs.isAutoLaunchGame(ctx) }
     val target = remember(ver) { Prefs.gameTarget(ctx) }
+    val taskAlways = remember(ver) { Prefs.isTaskAlwaysVisible(ctx) }
     val autoExit = remember(ver) { Prefs.isAutoExitAfterGame(ctx) }
     val delaySec = remember(ver) { Prefs.exitDelaySec(ctx) }
+    val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
     var delayDraft by remember(delaySec) { mutableFloatStateOf(delaySec.toFloat()) }
     // 打开「自动跳转光遇」开关时弹一次版本选择弹窗
     var showTargetDialog by remember { mutableStateOf(false) }
@@ -307,6 +354,16 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
             )
             HorizontalDivider()
 
+            if (lowBeta) {
+                SwitchRow(
+                    title = "任务常驻显示",
+                    description = "开启后任务条一直显示在屏幕上；关闭时点悬浮按钮才弹出/收起（主页同款开关，两处同步）",
+                    checked = taskAlways,
+                    onCheckedChange = { Prefs.setTaskAlwaysVisible(ctx, it) }
+                )
+                HorizontalDivider()
+            }
+
             SwitchRow(
                 title = "打开 Skytasker 后自动跳转光遇",
                 description = "启动后直接切到所选的《光·遇》版本；每次打开本开关都会弹窗选择版本",
@@ -325,7 +382,10 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
 
             SwitchRow(
                 title = "退出光遇后自动退出 Skytasker",
-                description = "检测到《光·遇》退出后，倒计时结束自动关闭悬浮窗并退出后台（需 Shizuku 授权）",
+                description = if (lowBeta)
+                    "检测到《光·遇》退出后，倒计时结束自动关闭悬浮窗并退出后台（需「使用情况访问」权限）"
+                else
+                    "检测到《光·遇》退出后，倒计时结束自动关闭悬浮窗并退出后台（需 Shizuku 授权）",
                 checked = autoExit,
                 onCheckedChange = { Prefs.setAutoExitAfterGame(ctx, it) }
             )
@@ -341,14 +401,16 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
                     valueRange = 3f..60f
                 )
             }
-            HorizontalDivider()
-            SwitchRow(
-                title = "长按悬浮按钮发送 C 键",
-                description = "游戏内 C 键 = 打开历史消息；单击仍是 Shift。此项目前固定开启",
-                checked = true,
-                onCheckedChange = {},
-                enabled = false
-            )
+            if (!lowBeta) {
+                HorizontalDivider()
+                SwitchRow(
+                    title = "长按悬浮按钮发送 C 键",
+                    description = "游戏内 C 键 = 打开历史消息；单击仍是 Shift。此项目前固定开启",
+                    checked = true,
+                    onCheckedChange = {},
+                    enabled = false
+                )
+            }
         }
     }
 }
@@ -462,6 +524,9 @@ private fun sizeLabel(s: Prefs.OverlaySize): String = when (s) {
 
 @Composable
 fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val ver by Prefs.changed.collectAsStateWithLifecycle()
+    val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
     SubScaffold("权限与隐私", onBack) { pad ->
         Column(
             modifier = Modifier
@@ -472,7 +537,10 @@ fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Skytasker 只申请下面这些权限，全部用于悬浮窗、发键与（低门槛方案下的）退出检测。",
+                text = if (lowBeta)
+                    "低门槛方案只需要「悬浮窗」权限（通知、使用情况访问为可选），不依赖 Shizuku。"
+                else
+                    "Skytasker 只申请下面这些权限，全部用于悬浮窗、发键与退出检测。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -482,8 +550,11 @@ fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "本 App 不使用任何无障碍能力；退出光遇后的自动行为只在你主动开启对应开关后生效。" +
-                        "Shizuku 方案下「退出光遇」用 Shizuku 检测；低门槛方案下用「使用情况访问」检测。",
+                text = if (lowBeta)
+                    "本 App 不使用任何无障碍能力；「退出光遇后自动退出」只在你主动开启后生效，用「使用情况访问」检测光遇是否在前台。"
+                else
+                    "本 App 不使用任何无障碍能力；退出光遇后的自动行为只在你主动开启对应开关后生效，" +
+                            "Shizuku 方案下「退出光遇」用 Shizuku 检测。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

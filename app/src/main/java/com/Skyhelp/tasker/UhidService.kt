@@ -26,6 +26,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.CandleInterceptOverlay
@@ -33,6 +34,14 @@ import com.Skyhelp.tasker.core.GameWatcher
 import com.Skyhelp.tasker.core.IconStore
 import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.core.ServiceState
+import com.Skyhelp.tasker.core.TaskPanelOverlay
+import com.Skyhelp.tasker.core.tasks.TaskRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import java.util.concurrent.Executors
 
@@ -55,6 +64,7 @@ class UhidService : Service() {
         const val ACTION_STOP = "com.Skyhelp.tasker.action.STOP"
         const val ACTION_SEND_SHIFT = "com.Skyhelp.tasker.action.SEND_SHIFT"
         const val ACTION_TOGGLE_OVERLAY = "com.Skyhelp.tasker.action.TOGGLE_OVERLAY"
+        const val ACTION_TOGGLE_TASK_PANEL = "com.Skyhelp.tasker.action.TOGGLE_TASK_PANEL"
 
         /** vkbd 协议键值（见 vkbd.c） */
         const val KEY_SHIFT: Byte = 0x01
@@ -73,6 +83,10 @@ class UhidService : Service() {
         private const val EDGE_SNAP_THRESHOLD = 0.07f
         /** 退出光遇轮询间隔 */
         private const val GAME_POLL_MS = 5000L
+        /** 任务面板切换防抖 */
+        private const val PANEL_TOGGLE_DEBOUNCE_MS = 300L
+        /** 竖屏提示防抖（连点不刷屏） */
+        private const val PORTRAIT_HINT_DEBOUNCE_MS = 2500L
     }
 
     private var wm: WindowManager? = null
@@ -83,6 +97,15 @@ class UhidService : Service() {
     private var displayListener: DisplayManager.DisplayListener? = null
     private var candleGuard: CandleInterceptOverlay? = null
     private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /** 低门槛方案：任务面板 + 任务仓库 + 方案偏好快照 */
+    private var taskPanel: TaskPanelOverlay? = null
+    private var taskRepo: TaskRepository? = null
+    private var lastScheme: Prefs.Scheme? = null
+    private var lastAlways: Boolean? = null
+    private var lastPanelToggleAt = 0L
+    private var lastPortraitHintAt = 0L
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** 贴边收起状态（不持久化，重启服务默认展开） */
     private var collapsed = false
@@ -138,6 +161,14 @@ class UhidService : Service() {
         // 告诉 UI「服务已起来」——主页开关按钮据此显示真实状态
         ServiceState.setRunning(true)
         ServiceState.setOverlayVisible(true)
+        lastScheme = Prefs.scheme(this)
+        lastAlways = Prefs.isTaskAlwaysVisible(this)
+        taskRepo = TaskRepository.get(this)
+        serviceScope.launch {
+            TaskRepository.get(this@UhidService).state.collect { st ->
+                taskPanel?.updateState(st)
+            }
+        }
         Log.i(TAG, "[SVC] onCreate thread=${Thread.currentThread().name}")
         main.postDelayed(gamePoll, GAME_POLL_MS)
     }
@@ -151,6 +182,10 @@ class UhidService : Service() {
             Log.i(TAG, "[CANDLE] 竖屏：遮挡层暂停拦截（开关保留，横屏恢复）")
         }
         applyScreenChange()
+        // 低门槛：转竖屏隐藏面板、转回横屏按常驻开关恢复
+        if (Prefs.scheme(this) == Prefs.Scheme.LOW_BETA) {
+            applyTaskPanelPrefs()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -158,6 +193,7 @@ class UhidService : Service() {
 
         val action = intent?.action ?: ACTION_START
         Log.i(TAG, "[SVC] onStartCommand action=$action startId=$startId")
+        val lowBeta = Prefs.scheme(this) == Prefs.Scheme.LOW_BETA
 
         if (action == ACTION_STOP) {
             stopSelf()
@@ -175,11 +211,19 @@ class UhidService : Service() {
         addOverlayIfNeeded()
         applyOverlayPrefs()
         candleGuard?.refresh()
-        ensureKeyboardAsync()
-        Log.i(TAG, "[SVC] Shizuku alive=${ShizukuBridge.isAlive()} vkbd=${ShizukuBridge.vkbdPath(this)}")
 
-        if (action == ACTION_SEND_SHIFT) {
-            sendKeyAsync(KEY_SHIFT, "intent")
+        if (lowBeta) {
+            // 低门槛方案：零 Shizuku 依赖 —— 不启动 vkbd、不读 Shizuku 状态
+            when (action) {
+                ACTION_START -> applyTaskPanelPrefs()
+                ACTION_TOGGLE_TASK_PANEL, ACTION_SEND_SHIFT -> toggleTaskPanel()
+            }
+        } else {
+            ensureKeyboardAsync()
+            Log.i(TAG, "[SVC] Shizuku alive=${ShizukuBridge.isAlive()} vkbd=${ShizukuBridge.vkbdPath(this)}")
+            if (action == ACTION_SEND_SHIFT) {
+                sendKeyAsync(KEY_SHIFT, "intent")
+            }
         }
         return START_STICKY
     }
@@ -192,6 +236,13 @@ class UhidService : Service() {
             main.post {
                 applyOverlayPrefs()
                 candleGuard?.refresh()
+                val schemeNow = Prefs.scheme(this@UhidService)
+                val alwaysNow = Prefs.isTaskAlwaysVisible(this@UhidService)
+                if (schemeNow != lastScheme || alwaysNow != lastAlways) {
+                    lastScheme = schemeNow
+                    lastAlways = alwaysNow
+                    applyTaskPanelPrefs()
+                }
             }
         }
         sp.registerOnSharedPreferenceChangeListener(l)
@@ -258,6 +309,44 @@ class UhidService : Service() {
 
     private fun buildNotification(): Notification {
         val visible = ServiceState.overlayVisible.value
+        if (Prefs.scheme(this) == Prefs.Scheme.LOW_BETA) {
+            val panelOn = taskPanel?.isShowing() == true
+            val always = Prefs.isTaskAlwaysVisible(this)
+            val togglePanel = PendingIntent.getService(
+                this,
+                2,
+                Intent(this, UhidService::class.java).setAction(ACTION_TOGGLE_TASK_PANEL),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val toggleOverlay = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, UhidService::class.java).setAction(ACTION_TOGGLE_OVERLAY),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(getString(R.string.notif_title_low))
+                .setContentText(
+                    getString(if (panelOn) R.string.notif_text_low_shown else R.string.notif_text_low_hidden)
+                )
+                .setOngoing(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .addAction(
+                    R.mipmap.ic_launcher,
+                    getString(if (panelOn) R.string.notif_action_panel_hide else R.string.notif_action_panel_show),
+                    togglePanel
+                )
+            // 常驻显示时悬浮按钮被隐藏，通知栏只负责开关任务面板
+            if (!always) {
+                builder.addAction(
+                    R.mipmap.ic_launcher,
+                    getString(if (visible) R.string.notif_action_hide else R.string.notif_action_show),
+                    toggleOverlay
+                )
+            }
+            return builder.build()
+        }
         val toggle = PendingIntent.getService(
             this,
             1,
@@ -291,7 +380,9 @@ class UhidService : Service() {
 
     private fun applyOverlayVisibility() {
         val v = overlayView ?: return
-        v.visibility = if (ServiceState.overlayVisible.value) View.VISIBLE else View.GONE
+        // 低门槛 + 任务常驻显示：悬浮按钮隐藏，只能通过通知栏调整任务面板
+        val show = ServiceState.overlayVisible.value && !isLowAlways()
+        v.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     // ---------------------------------------------------------------- 悬浮窗
@@ -496,6 +587,7 @@ class UhidService : Service() {
     /** 屏幕尺寸/方向变化：按相对比例重算位置并平滑归位 */
     private fun applyScreenChange() {
         candleGuard?.refresh() // 遮挡层按比例重新对齐（窗口只覆盖矩形本身）
+        taskPanel?.refreshLayout() // 任务面板固定位置按新屏幕尺寸重算
         val p = positioner ?: return
         // 先按「变化前」的尺寸算出相对比例
         val (rx, ry) = p.absToRel()
@@ -528,6 +620,8 @@ class UhidService : Service() {
         private var longPressed = false
         private val longPressRun = Runnable {
             if (dragging || collapsed) return@Runnable
+            // 低门槛方案不发送 C 键（零 Shizuku 依赖）
+            if (Prefs.scheme(this@UhidService) == Prefs.Scheme.LOW_BETA) return@Runnable
             longPressed = true
             flashOverlay()
             sendKeyAsync(KEY_C, "long-press")
@@ -590,9 +684,17 @@ class UhidService : Service() {
                     } else if (e.actionMasked == MotionEvent.ACTION_UP) {
                         if (collapsed) {
                             expandFromEdge()
+                            if (Prefs.scheme(this@UhidService) == Prefs.Scheme.LOW_BETA) {
+                                showTaskPanel()
+                            }
                         } else if (!longPressed) {
                             flashOverlay()
-                            sendKeyAsync(KEY_SHIFT, "overlay")
+                            if (Prefs.scheme(this@UhidService) == Prefs.Scheme.LOW_BETA) {
+                                // 低门槛：不发 Shift，切换任务面板
+                                toggleTaskPanel()
+                            } else {
+                                sendKeyAsync(KEY_SHIFT, "overlay")
+                            }
                         }
                     }
                     dragging = false
@@ -601,6 +703,73 @@ class UhidService : Service() {
             }
             return false
         }
+    }
+
+    // ---------------------------------------------------------------- 任务面板（低门槛）
+
+    private fun isLowAlways(): Boolean =
+        Prefs.scheme(this) == Prefs.Scheme.LOW_BETA && Prefs.isTaskAlwaysVisible(this)
+
+    private fun isPortrait(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+
+    /** 竖屏不显示任务面板：提示用户横屏（防抖，连点不刷屏） */
+    private fun showPortraitHint() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPortraitHintAt < PORTRAIT_HINT_DEBOUNCE_MS) return
+        lastPortraitHintAt = now
+        Log.i(TAG, "[PANEL] 竖屏不显示任务面板，仅提示")
+        AppLog.w("请横屏后再打开任务面板")
+        try {
+            Toast.makeText(applicationContext, "请横屏后使用任务面板", Toast.LENGTH_SHORT).show()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 偏好变化 / 服务启动 / 旋转：按「常驻显示」开关与方向重置面板与按钮显隐 */
+    private fun applyTaskPanelPrefs() {
+        applyOverlayVisibility()
+        if (Prefs.scheme(this) != Prefs.Scheme.LOW_BETA) {
+            hideTaskPanel()
+            return
+        }
+        if (Prefs.isTaskAlwaysVisible(this)) {
+            if (isPortrait()) hideTaskPanel() else showTaskPanel()
+        } else {
+            hideTaskPanel()
+        }
+    }
+
+    private fun toggleTaskPanel() {
+        if (Prefs.scheme(this) != Prefs.Scheme.LOW_BETA) return
+        // 触摸/通知连点防抖
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPanelToggleAt < PANEL_TOGGLE_DEBOUNCE_MS) return
+        lastPanelToggleAt = now
+        if (isPortrait()) {
+            showPortraitHint()
+            return
+        }
+        if (taskPanel?.isShowing() == true) hideTaskPanel() else showTaskPanel()
+    }
+
+    private fun showTaskPanel() {
+        if (Prefs.scheme(this) != Prefs.Scheme.LOW_BETA) return
+        if (isPortrait()) {
+            showPortraitHint()
+            return
+        }
+        val repo = taskRepo ?: TaskRepository.get(this).also { taskRepo = it }
+        val panel = taskPanel ?: TaskPanelOverlay(this).also { taskPanel = it }
+        panel.show(repo.state.value)
+        serviceScope.launch { repo.ensureLoaded() }
+        updateNotification()
+    }
+
+    private fun hideTaskPanel() {
+        val wasShowing = taskPanel?.isShowing() == true
+        taskPanel?.hide()
+        if (wasShowing) updateNotification()
     }
 
     // ---------------------------------------------------------------- 发送
@@ -675,6 +844,9 @@ class UhidService : Service() {
         pendingExit = null
         unregisterPrefListener()
         candleGuard?.remove()
+        taskPanel?.removeNow()
+        taskPanel = null
+        serviceScope.cancel()
 
         // 销毁常驻 vkbd 进程（关 stdin → vkbd EOF → destroy 键盘 → 退出）
         vkbdSession?.let { s ->

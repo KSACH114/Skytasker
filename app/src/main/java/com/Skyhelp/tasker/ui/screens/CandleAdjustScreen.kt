@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -274,9 +275,9 @@ fun CandleAdjustScreen(
             )
             Text(
                 text = when {
-                    placing -> "摆放中：切到游戏拖动浮框到蜡烛图标上，松手存草稿；回来点「结束摆放」再「保存」"
-                    bmp != null -> "在截图上拖动矩形框选蜡烛区域（右下角圆点可缩放），点「保存」生效"
-                    else -> "导入一张《光·遇》截图直接在图上框选，或点「开始摆放」去游戏里用浮框定位"
+                    placing -> "摆放中：切到游戏拖动浮框，松手存草稿，回来点「结束摆放」"
+                    bmp != null -> "在截图上拖动矩形框选蜡烛区域，点「保存」生效"
+                    else -> "导入光遇截图框选，或点「开始摆放」进游戏定位"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = faded,
@@ -284,15 +285,15 @@ fun CandleAdjustScreen(
             )
         }
 
-        // 右下角按钮
-        Column(
+        // 底部一行按钮（横屏高度有限，不再竖着叠 5 个）
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(onClick = {
+            OutlinedButton(onClick = {
                 shotPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
@@ -323,7 +324,7 @@ fun CandleAdjustScreen(
                 enabled = draft != null
             ) { Text("保存") }
 
-            OutlinedButton(onClick = {
+            TextButton(onClick = {
                 stopPlacing()
                 CandleShotStore.clear(appCtx)
                 Prefs.clearCandleArea(ctx)

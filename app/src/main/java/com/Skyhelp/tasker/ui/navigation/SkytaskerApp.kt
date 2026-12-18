@@ -65,6 +65,7 @@ import com.Skyhelp.tasker.ui.screens.HomeScreen
 import com.Skyhelp.tasker.ui.screens.PermissionOnboardingScreen
 import com.Skyhelp.tasker.ui.screens.PersonalizeSettingsPage
 import com.Skyhelp.tasker.ui.screens.PrivacySettingsPage
+import com.Skyhelp.tasker.ui.screens.SchemeOnboardingScreen
 import com.Skyhelp.tasker.ui.screens.SchemeSettingsPage
 import com.Skyhelp.tasker.ui.screens.SettingsRoute
 import com.Skyhelp.tasker.ui.screens.SettingsScreen
@@ -72,6 +73,7 @@ import com.Skyhelp.tasker.ui.screens.ShizukuGuideScreen
 import com.Skyhelp.tasker.ui.screens.TutorialScreen
 import com.Skyhelp.tasker.ui.screens.TutorialUsageScreen
 import com.Skyhelp.tasker.ui.screens.WelcomeScreen
+import com.Skyhelp.tasker.ui.components.WidthCappedPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -114,47 +116,68 @@ fun SkytaskerApp(vm: MainViewModel) {
     }
 
     when {
-        !oobeDone -> OobeFlow(
-            vm = vm,
-            // 欢迎页看过了却没走完引导（比如权限没给全就退出 App）→ 下次直接停在权限页
-            startAtPermission = welcomeSeen,
-            onWelcomeNext = {
-                Prefs.markWelcomeSeen(context)
-                welcomeSeen = true
-            },
-            onFinish = {
-                Prefs.markOobeDone(context)
-                oobeDone = true
+        !oobeDone -> {
+            // 退出重进时跳过已完成步骤：欢迎页 → 选方案 → 权限页
+            val startStep = when {
+                !welcomeSeen -> 0
+                !Prefs.isSchemeChosen(context) -> 1
+                else -> 2
             }
-        )
+            OobeFlow(
+                vm = vm,
+                startStep = startStep,
+                onWelcomeNext = {
+                    Prefs.markWelcomeSeen(context)
+                    welcomeSeen = true
+                },
+                onFinish = {
+                    Prefs.markOobeDone(context)
+                    oobeDone = true
+                }
+            )
+        }
 
         else -> MainScreen(vm = vm)
     }
 }
 
-/** OOBE：欢迎页 → 权限引导页 */
+/** OOBE：欢迎页(0) → 选择方案(1，不重启) → 权限引导页(2) */
 @Composable
 private fun OobeFlow(
     vm: MainViewModel,
-    startAtPermission: Boolean,
+    startStep: Int,
     onWelcomeNext: () -> Unit,
     onFinish: () -> Unit
 ) {
-    // 欢迎页看过了就跳过它，直接停在权限页
-    var step by rememberSaveable { mutableIntStateOf(if (startAtPermission) 1 else 0) }
+    val context = LocalContext.current
+    var step by rememberSaveable { mutableIntStateOf(startStep) }
     AnimatedContent(
         targetState = step,
         label = "oobe",
         // edge-to-edge 下避开状态栏/导航栏
         modifier = Modifier.safeDrawingPadding()
     ) { s ->
-        if (s == 0) {
-            WelcomeScreen(onNext = {
-                onWelcomeNext()
-                step = 1
-            })
-        } else {
-            PermissionOnboardingScreen(vm = vm, onFinish = onFinish)
+        WidthCappedPage {
+            when (s) {
+                0 -> WelcomeScreen(onNext = {
+                    onWelcomeNext()
+                    step = 1
+                })
+
+                1 -> SchemeOnboardingScreen(
+                    onNext = {
+                        Prefs.markSchemeChosen(context)
+                        step = 2
+                    },
+                    onBack = { step = 0 }
+                )
+
+                else -> PermissionOnboardingScreen(
+                    vm = vm,
+                    onFinish = onFinish,
+                    onBackToScheme = { step = 1 }
+                )
+            }
         }
     }
 }
@@ -255,7 +278,14 @@ private fun MainScreen(vm: MainViewModel) {
                         translationX = p * size.width * 0.2f
                     }
             ) {
-                SubPageContent(sub = sub, vm = vm, onBack = { pop() })
+                if (sub == SubPage.CANDLE_ADJUST) {
+                    // 调整页是强制全屏横屏的画布，不做 840dp 限宽
+                    SubPageContent(sub = sub, vm = vm, onBack = { pop() })
+                } else {
+                    WidthCappedPage {
+                        SubPageContent(sub = sub, vm = vm, onBack = { pop() })
+                    }
+                }
             }
         }
     }
@@ -279,23 +309,26 @@ private fun MainTabs(
             modifier = m.fillMaxSize(),
             beyondViewportPageCount = 1
         ) { page ->
-            when (tabs[page]) {
-                HomeTab.HOME -> HomeScreen(
-                    vm = vm,
-                    onOpenPrivacy = { onOpen(SubPage.SETTINGS_PRIVACY) }
-                )
+            // 大屏规范：一级页内容限宽 840dp 居中（窄屏无影响）
+            WidthCappedPage {
+                when (tabs[page]) {
+                    HomeTab.HOME -> HomeScreen(
+                        vm = vm,
+                        onOpenPrivacy = { onOpen(SubPage.SETTINGS_PRIVACY) }
+                    )
 
-                HomeTab.CANDLE -> CandleGuardScreen(
-                    vm = vm,
-                    onAdjust = { onOpen(SubPage.CANDLE_ADJUST) }
-                )
+                    HomeTab.CANDLE -> CandleGuardScreen(
+                        vm = vm,
+                        onAdjust = { onOpen(SubPage.CANDLE_ADJUST) }
+                    )
 
-                HomeTab.TUTORIAL -> TutorialScreen(
-                    onOpenShizuku = { onOpen(SubPage.GUIDE_SHIZUKU) },
-                    onOpenUsage = { onOpen(SubPage.GUIDE_USAGE) }
-                )
+                    HomeTab.TUTORIAL -> TutorialScreen(
+                        onOpenShizuku = { onOpen(SubPage.GUIDE_SHIZUKU) },
+                        onOpenUsage = { onOpen(SubPage.GUIDE_USAGE) }
+                    )
 
-                HomeTab.SETTINGS -> SettingsScreen(onOpen = { onOpen(it.toSub()) })
+                    HomeTab.SETTINGS -> SettingsScreen(onOpen = { onOpen(it.toSub()) })
+                }
             }
         }
     }

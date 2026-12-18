@@ -27,6 +27,9 @@ object Prefs {
      */
     private const val KEY_WELCOME_SEEN = "welcome_seen_v1"
 
+    /** OOBE 里是否已完成「选择方案」步骤（界面 1）；用于退出重进时跳过已完成的步骤 */
+    private const val KEY_SCHEME_CHOSEN = "scheme_chosen_v1"
+
     // ---- v1.1 新增 ----
     private const val KEY_AUTO_OPEN_OVERLAY = "auto_open_overlay"
     private const val KEY_AUTO_LAUNCH_GAME = "auto_launch_game"
@@ -50,6 +53,7 @@ object Prefs {
     // 正在「调整遮挡区域」页（期间拦截层暂停生效）
     private const val KEY_CANDLE_ADJUSTING = "candle_adjusting"
     private const val KEY_SCHEME = "scheme"
+    private const val KEY_TASK_ALWAYS_VISIBLE = "task_always_visible"
 
     /** 悬浮按钮大小三档（dp） */
     enum class OverlaySize(val id: String, val dp: Int) {
@@ -123,6 +127,14 @@ object Prefs {
 
     fun markWelcomeSeen(c: Context) {
         sp(c).edit().putBoolean(KEY_WELCOME_SEEN, true).apply()
+        bump()
+    }
+
+    /** OOBE 是否已选过方案（选过才允许直接停在权限页） */
+    fun isSchemeChosen(c: Context): Boolean = sp(c).getBoolean(KEY_SCHEME_CHOSEN, false)
+
+    fun markSchemeChosen(c: Context) {
+        sp(c).edit().putBoolean(KEY_SCHEME_CHOSEN, true).apply()
         bump()
     }
 
@@ -283,6 +295,15 @@ object Prefs {
 
     fun setScheme(c: Context, s: Scheme) {
         sp(c).edit().putString(KEY_SCHEME, s.id).apply()
+        bump()
+    }
+
+    /** 低门槛方案：任务常驻显示（默认关 = 点悬浮按钮才弹出；开 = 任务条一直显示） */
+    fun isTaskAlwaysVisible(c: Context): Boolean =
+        sp(c).getBoolean(KEY_TASK_ALWAYS_VISIBLE, false)
+
+    fun setTaskAlwaysVisible(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean(KEY_TASK_ALWAYS_VISIBLE, v).apply()
         bump()
     }
 }

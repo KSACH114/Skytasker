@@ -10,6 +10,13 @@
     <string name="notif_action_hide">隐藏悬浮按钮</string>
     <string name="notif_action_show">显示悬浮按钮</string>
 
+    <!-- 通知（低门槛方案） -->
+    <string name="notif_title_low">任务面板运行中</string>
+    <string name="notif_text_low_shown">点悬浮图标可收起/展开任务面板</string>
+    <string name="notif_text_low_hidden">点悬浮图标可打开任务面板</string>
+    <string name="notif_action_panel_hide">隐藏任务面板</string>
+    <string name="notif_action_panel_show">显示任务面板</string>
+
     <!-- 底栏导航 -->
     <string name="tab_home">主页</string>
     <string name="tab_candle">蜡烛守护</string>

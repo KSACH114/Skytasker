@@ -1,17 +1,22 @@
 package com.Skyhelp.tasker.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,16 +29,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.Skyhelp.tasker.MainViewModel
+import com.Skyhelp.tasker.R
 import com.Skyhelp.tasker.core.AppLog
 import com.Skyhelp.tasker.core.Prefs
 import com.Skyhelp.tasker.core.ServiceState
 import com.Skyhelp.tasker.ui.components.SwitchRow
+import com.Skyhelp.tasker.ui.theme.LocalSuccessColor
 
 /**
  * 蜡烛守护（底栏一级页面）。
@@ -41,7 +56,9 @@ import com.Skyhelp.tasker.ui.components.SwitchRow
  * 原理：在游戏蜡烛 UI 上方盖一层透明遮挡层（只用悬浮窗权限），
  * 让用户点不到真正的蜡烛按钮，从根本上避免误触收蜡烛。
  *
- * 遮挡区域不预设（不猜位置）：首次使用需进「调整遮挡区域」页，在游戏里把浮框摆到蜡烛图标上保存。
+ * 布局：窄屏单栏；横屏/较宽时左右两栏（左游戏画面示意 + 右开关与操作），
+ * 内容整体受导航层的 840dp 限宽约束，示意图自身再限 520dp。
+ * 文案只保留：一句开关说明 + 开启后的一个状态。
  */
 @Composable
 fun CandleGuardScreen(
@@ -56,70 +73,86 @@ fun CandleGuardScreen(
     val overlayRunning by ServiceState.running.collectAsStateWithLifecycle()
     val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(text = "蜡烛守护", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = "在游戏蜡烛 UI 上方盖一层透明遮挡，让手指点不到真正的蜡烛按钮，从根本上避免误触收蜡烛。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val onToggle: (Boolean) -> Unit = { v ->
+        Prefs.setCandleGuard(ctx, v)
+        when {
+            v && !hasRect -> AppLog.w("尚未确认遮挡区域：开启后也不会拦截，请先点「调整遮挡区域」")
+            v && !overlayRunning -> AppLog.w("悬浮窗服务未运行，遮挡层会在开启悬浮窗后显示")
+        }
+        vm.restartOverlay()
+    }
 
-        // 示意图：模拟游戏画面 + 蜡烛区遮挡
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val twoPane = maxWidth >= 640.dp
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "游戏画面（示意）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = "蜡烛区 · 点不到",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+            Text(text = "蜡烛守护", style = MaterialTheme.typography.headlineSmall)
+
+            if (twoPane) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    CandleGuardSchematic(
+                        active = enabled,
+                        modifier = Modifier.weight(1f).widthIn(max = 520.dp)
+                    )
+                    Column(
+                        modifier = Modifier.width(300.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GuardControls(
+                            enabled = enabled,
+                            hasRect = hasRect,
+                            portrait = portrait,
+                            onToggle = onToggle,
+                            onAdjust = onAdjust
+                        )
+                    }
+                }
+            } else {
+                CandleGuardSchematic(
+                    active = enabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .align(Alignment.CenterHorizontally)
+                )
+                GuardControls(
+                    enabled = enabled,
+                    hasRect = hasRect,
+                    portrait = portrait,
+                    onToggle = onToggle,
+                    onAdjust = onAdjust
                 )
             }
         }
+    }
+}
 
+@Composable
+private fun GuardControls(
+    enabled: Boolean,
+    hasRect: Boolean,
+    portrait: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onAdjust: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchRow(
             title = "开启蜡烛守护",
             description = "随着主页悬浮按钮打开而打开",
             checked = enabled,
-            onCheckedChange = { v ->
-                Prefs.setCandleGuard(ctx, v)
-                when {
-                    v && !hasRect ->
-                        AppLog.w("尚未确认遮挡区域：开启后也不会拦截，请先点下方「调整遮挡区域」")
-                    v && !overlayRunning ->
-                        AppLog.w("悬浮窗服务未运行，遮挡层会在开启悬浮窗后显示")
-                }
-                // 开关切换后重启一次悬浮窗，让遮挡层整套窗口重新加载
-                vm.restartOverlay()
-            }
+            onCheckedChange = onToggle
         )
 
-        // 开启后才展示「调整遮挡区域」入口与相关说明
+        // 开启后才展示入口与「唯一」一条状态
         if (enabled) {
             OutlinedButton(
                 onClick = onAdjust,
@@ -127,21 +160,113 @@ fun CandleGuardScreen(
             ) {
                 Text("调整遮挡区域")
             }
-
+            val (status, color) = when {
+                !hasRect -> "尚未设置遮挡区域，开启后不会拦截" to MaterialTheme.colorScheme.tertiary
+                portrait -> "竖屏暂不拦截，进游戏横屏自动生效" to MaterialTheme.colorScheme.primary
+                else -> "遮挡已生效" to LocalSuccessColor.current
+            }
             Text(
-                text = if (hasRect) "遮挡区域已保存，开启后会拦截该区域内的触摸。"
-                else "遮挡区域尚未保存：未保存前即使开启开关也不会拦截任何触摸。" +
-                        "请进「调整遮挡区域」页，在截图上框选或在游戏里把浮框拖到蜡烛图标上并保存。",
+                text = status,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = color
             )
+        }
+    }
+}
 
-            if (portrait) {
+/** 游戏画面示意（参照原型 gamesim：天空渐变 + 云 + 山丘 + 悬浮按钮 + 右侧蜡烛区遮挡） */
+@Composable
+private fun CandleGuardSchematic(active: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF8DC5FF), Color(0xFFBCE1FF), Color(0xFFEAF7FF))
+                )
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            fun cloud(x: Float, y: Float, w: Float) {
+                val h = w * 0.38f
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.68f),
+                    topLeft = Offset(x, y),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(h / 2f)
+                )
+            }
+            cloud(size.width * 0.06f, size.height * 0.14f, size.width * 0.22f)
+            cloud(size.width * 0.58f, size.height * 0.10f, size.width * 0.16f)
+            cloud(size.width * 0.22f, size.height * 0.42f, size.width * 0.26f)
+            // 山丘
+            drawOval(
+                color = Color(0xFF7FB08A),
+                topLeft = Offset(-size.width * 0.15f, size.height * 0.72f),
+                size = Size(size.width * 0.80f, size.height * 0.60f)
+            )
+            drawOval(
+                color = Color(0xFF619A7A),
+                topLeft = Offset(size.width * 0.40f, size.height * 0.78f),
+                size = Size(size.width * 0.85f, size.height * 0.55f)
+            )
+        }
+
+        // 左上角标签
+        Text(
+            text = "游戏画面示意",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0x8C143C5A),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.45f))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+
+        // 左下角：悬浮按钮示意
+        Image(
+            painter = painterResource(R.drawable.icon),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 12.dp)
+                .size(40.dp)
+        )
+
+        // 右侧中：蜡烛区 + 透明遮挡层（虚线框）
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = if (active) 0.55f else 0.20f))
+                .drawBehind {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.92f),
+                        style = Stroke(
+                            width = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                        ),
+                        cornerRadius = CornerRadius(10.dp.toPx())
+                    )
+                }
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "当前是竖屏：遮挡层暂不拦截（悬浮按钮与 Shift 不受影响），" +
-                            "进游戏横屏后自动生效，开关保持开启。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "蜡烛区",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF123A57),
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = if (active) "透明遮挡 · 点不到" else "点不到",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF0B3B8C),
+                    textAlign = TextAlign.Center
                 )
             }
         }
