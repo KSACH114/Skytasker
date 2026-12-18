@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,8 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.dragimport androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +49,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -314,10 +320,14 @@ fun CandleAdjustScreen(
 }
 
 /**
- * 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按）。
+ * 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按，按住 = 重置遮挡区域）。
  *
- * 长按 = 重置：按住期间按钮被进度逐渐填充（半透明 primary 从左往右铺满，与系统长按阈值同步，铺满触发 onLongClick），
- * 松手 / 取消则进度回落，短按仍触发 onClick。
+ * 长按设计（按住「导入截图调整」触发恢复默认）：
+ * - 填充：半透明底色从左往右逐渐铺满整个按钮（时长 = 系统长按阈值，LinearEasing）
+ * - 变红：边框 / 文字 / 填充随进度由原色（outline / primary）过渡到 error 红，越接近触发越红
+ * - 摇晃：按住期间左右抖动 + 轻微倾角，幅度随进度增大（松手立即回正）
+ * - 震动：进度过 1/3、2/3 各轻震一次（CLOCK_TICK），走满触发恢复默认时来一下 LongPress
+ * 松手 / 取消：填充与抖动回落，不触发重置；短按仍触发 onClick 选图。
  */
 @Composable
 private fun AdjustOutlinedAction(
@@ -327,11 +337,14 @@ private fun AdjustOutlinedAction(
 ) {
     val shape = CircleShape
     val progress = remember { Animatable(0f) }
+    val shake = remember { Animatable(0f) }
     var pressing by remember { mutableStateOf(false) }
     val holdMs = LocalViewConfiguration.current.longPressTimeoutMillis
-    val barColor = MaterialTheme.colorScheme.primary
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val t = progress.value
 
-    // 长按进度：按下开始走条，松开 / 取消回落（时长 = 系统长按判定阈值）
+    // 长按进度：按下开始填，松开 / 取消回落（时长 = 系统长按判定阈值）
     LaunchedEffect(pressing, holdMs) {
         if (pressing) {
             progress.animateTo(
@@ -346,10 +359,50 @@ private fun AdjustOutlinedAction(
         }
     }
 
+    // 进度节点轻震：过 1/3、2/3 各 CLOCK_TICK 一次（走满由 onLongPress 的 LongPress 负责）
+    LaunchedEffect(Unit) {
+        var stage = 0
+        snapshotFlow { progress.value }.collect { v ->
+            val now = when {
+                v < 0.05f -> 0
+                v >= 0.66f -> 2
+                v >= 0.33f -> 1
+                else -> stage
+            }
+            if (now > stage) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            stage = now
+        }
+    }
+
+    // 按住期间摇晃：左右抖动（幅度随进度变大）；松手 / 取消回到 0
+    LaunchedEffect(pressing) {
+        if (!pressing) {
+            shake.animateTo(0f, tween(durationMillis = 90))
+            return@LaunchedEffect
+        }
+        while (true) {
+            val amp = 0.8f + 4.2f * progress.value // dp，越接近触发抖得越厉害
+            shake.animateTo(amp * 0.55f, tween(durationMillis = 50, easing = LinearEasing))
+            shake.animateTo(-amp * 0.55f, tween(durationMillis = 100, easing = LinearEasing))
+        }
+    }
+
+    val outlineColor = lerp(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.error, t)
+    val contentColor = lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.error, t)
+    val fillColor = lerp(
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+        MaterialTheme.colorScheme.error.copy(alpha = 0.30f),
+        t
+    )
+
     Box(
         modifier = Modifier
+            .graphicsLayer {
+                translationX = shake.value.dp.toPx()
+                rotationZ = shake.value * 0.5f
+            }
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .border(1.dp, outlineColor, shape)
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(
                     onPress = {
@@ -358,18 +411,22 @@ private fun AdjustOutlinedAction(
                         pressing = false
                     },
                     onTap = { onClick() },
-                    onLongPress = { onLongClick?.invoke() }
+                    onLongPress = {
+                        if (onLongClick != null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick()
+                        }
+                    }
                 )
             }
             .heightIn(min = 40.dp)
             .drawBehind {
-                // 进度逐渐填充整个按钮（从左往右，半透明 primary；clip(CircleShape) 负责裁成胶囊）
-                val p = progress.value
-                if (p > 0f) {
+                // 进度逐渐填充整个按钮（从左往右；clip(CircleShape) 负责裁成胶囊）
+                if (t > 0f) {
                     drawRect(
-                        color = barColor.copy(alpha = 0.24f),
+                        color = fillColor,
                         topLeft = Offset.Zero,
-                        size = Size(size.width * p, size.height)
+                        size = Size(size.width * t, size.height)
                     )
                 }
             }
@@ -379,7 +436,7 @@ private fun AdjustOutlinedAction(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = contentColor
         )
     }
 }
