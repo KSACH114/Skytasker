@@ -9,24 +9,28 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -43,10 +48,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -54,7 +59,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.Skyhelp.tasker.core.AppLog
-import com.Skyhelp.tasker.core.CandlePreviewOverlay
 import com.Skyhelp.tasker.core.CandleShotStore
 import com.Skyhelp.tasker.core.Prefs
 import kotlinx.coroutines.CancellationException
@@ -65,13 +69,16 @@ import kotlinx.coroutines.withContext
 /**
  * 蜡烛守护 —— 遮挡区域调整页（强制全屏 + 横屏）。
  *
- * 预览层（本页）与拦截层（服务里的 CandleInterceptOverlay）解耦：
- * - 本页所有改动只写「草稿区域」Prefs.candleDraftRect，点「保存」才提交到 Prefs.candleRect
- * - 拦截层只认 Prefs.candleRect；且本页打开期间拦截层暂停（Prefs.candleAdjusting）
+ * 只有 2 个按钮：
+ * 1. 「导入截图调整」——点按选图并缓存，在截图上直接拖框/缩放；
+ *    **长按 = 恢复默认**（清截图 + 草稿与已保存区域重置为默认框，拦截层立刻生效）
+ * 2. 「保存」——保存草稿并退出
+ * 系统返回 / 预测性返回 = 保存 + 退出；手势取消则留在本页。
  *
- * 两种定位方式：
- * 1. 导入《光·遇》截图（缓存到应用私有目录）→ 以截图为画布直接拖动/缩放矩形
- * 2. 点「开始摆放」在游戏里用可拖动浮框摆（松手写草稿）
+ * 没有截图时不显示任何画面，只在中间放文字描述（默认清空 = 软件内空白调整态）。
+ * 有缓存截图时进入即显示截图并直接可拖框。
+ * 草稿只写 Prefs.candleDraftRect，保存/返回才写 Prefs.candleRect（拦截层只认它）。
+ * 完整定稿逻辑见 docs/candle-guard-adjust.md（改前先对照，勿再恢复「在光遇内调整」等旧逻辑）。
  */
 @Composable
 fun CandleAdjustScreen(
@@ -81,12 +88,9 @@ fun CandleAdjustScreen(
     val ctx = LocalContext.current
     val appCtx = remember(ctx) { ctx.applicationContext }
     val activity = remember(ctx) { ctx.findActivity() }
-    val previewOverlay = remember { CandlePreviewOverlay(appCtx) }
     val scope = rememberCoroutineScope()
 
-    var placing by remember { mutableStateOf(false) }
-    // 草稿：进入时取 草稿 > 已保存；拖动时只改本地，松手写草稿
-    var draft by remember { mutableStateOf(Prefs.candleDraftRect(ctx) ?: Prefs.candleRect(ctx)) }
+    var draft by remember { mutableStateOf(Prefs.candleDraftRect(ctx) ?: Prefs.candleRect(ctx) ?: DEFAULT_RECT) }
     var shot by remember { mutableStateOf(CandleShotStore.load(ctx)) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -114,17 +118,12 @@ fun CandleAdjustScreen(
         }
     }
 
-    // 离开页面：结束摆放 + 移除预览浮框
-    DisposableEffect(Unit) {
-        onDispose { previewOverlay.hide() }
-    }
-
-    // 从游戏回来时刷新草稿与截图
+    // 回到前台时刷新草稿与截图
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                draft = Prefs.candleDraftRect(ctx) ?: Prefs.candleRect(ctx)
+                draft = Prefs.candleDraftRect(ctx) ?: Prefs.candleRect(ctx) ?: DEFAULT_RECT
                 shot = CandleShotStore.load(ctx)
             }
         }
@@ -132,9 +131,22 @@ fun CandleAdjustScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    // 游戏内浮框显隐
-    LaunchedEffect(placing) {
-        if (placing) previewOverlay.show() else previewOverlay.hide()
+    /** 保存并退出（「保存」按钮与系统返回共用） */
+    fun saveAndExit() {
+        Prefs.setCandleRect(ctx, draft)
+        AppLog.i("遮挡区域已保存")
+        onBack()
+    }
+
+    /** 长按恢复默认：清截图 + 草稿/已保存区域重置为默认框（拦截层立即生效） */
+    fun restoreDefault() {
+        CandleShotStore.clear(appCtx)
+        Prefs.clearCandleArea(ctx)
+        Prefs.setCandleRect(ctx, DEFAULT_RECT)
+        Prefs.setCandleDraftRect(ctx, DEFAULT_RECT)
+        draft = DEFAULT_RECT
+        shot = null
+        AppLog.i("已恢复默认：截图已清空，遮挡区域重置为默认框")
     }
 
     val shotPicker = rememberLauncherForActivityResult(
@@ -155,23 +167,13 @@ fun CandleAdjustScreen(
         }
     }
 
-    fun stopPlacing() {
-        if (placing) {
-            placing = false
-            previewOverlay.hide()
-            AppLog.i("遮挡区域摆放结束")
-        }
-    }
-
-    // 调整页内层返回：优先级高于外层导航栈（最后组合的 enabled handler 生效）
+    // 系统返回 / 预测性返回：保存 + 退出；取消则留在本页
     PredictiveBackHandler(enabled = true) { progressFlow ->
         try {
-            progressFlow.collect { /* 吞掉进度，本页不做位移预览 */ }
-            // 手势完成：先结束摆放再返回
-            stopPlacing()
-            onBack()
+            progressFlow.collect { /* 吞进度 */ }
+            saveAndExit()
         } catch (_: CancellationException) {
-            // 手势取消：留在本页，摆放状态保持
+            // 手势取消：什么都不做
         }
     }
 
@@ -189,7 +191,7 @@ fun CandleAdjustScreen(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val b = shot ?: return@awaitEachGesture
                         val f = fitRect(canvasSize, b.width, b.height) ?: return@awaitEachGesture
-                        val startRect = draft ?: CandlePreviewOverlay.EDIT_SEED
+                        val startRect = draft
                         val pr = rectToPx(startRect, f)
                         val tol = 28.dp.toPx()
                         val mode = when {
@@ -220,13 +222,13 @@ fun CandleAdjustScreen(
                         }
                         if (moved) {
                             Prefs.setCandleDraftRect(ctx, working)
-                            AppLog.i("草稿区域已更新（记得点「保存」生效）")
+                            AppLog.i("草稿区域已更新（点「保存」或返回生效）")
                         }
                     }
                 } else Modifier
             )
     ) {
-        // 背景截图（Fit）
+        // 截图背景（Fit）；没有截图时什么都不画
         if (bmp != null) {
             Image(
                 bitmap = bmp.asImageBitmap(),
@@ -238,9 +240,8 @@ fun CandleAdjustScreen(
 
         // 画布上的草稿框
         if (bmp != null && fit != null) {
-            val rc = draft ?: CandlePreviewOverlay.EDIT_SEED
             val primary = MaterialTheme.colorScheme.primary
-            val pr = rectToPx(rc, fit)
+            val pr = rectToPx(draft, fit)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(
                     color = primary.copy(alpha = 0.22f),
@@ -273,72 +274,73 @@ fun CandleAdjustScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = when {
-                    placing -> "摆放中：切到游戏拖动浮框到蜡烛图标上，松手存草稿；回来点「结束摆放」再「保存」"
-                    bmp != null -> "在截图上拖动矩形框选蜡烛区域（右下角圆点可缩放），点「保存」生效"
-                    else -> "导入一张《光·遇》截图直接在图上框选，或点「开始摆放」去游戏里用浮框定位"
-                },
+                text = if (bmp == null)
+                    "导入一张《光·遇》截图后，在截图上拖动矩形框选蜡烛区域；返回 = 保存并退出"
+                else
+                    "拖动矩形框选蜡烛区域，右下角圆点缩放；返回 = 保存并退出",
                 style = MaterialTheme.typography.bodyMedium,
                 color = faded,
                 textAlign = TextAlign.Center
             )
         }
 
-        // 右下角按钮
-        Column(
+        // 右下角按钮：导入截图调整（长按恢复默认） / 保存
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(onClick = {
-                shotPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            }) { Text("导入截图") }
-
-            Button(
+            AdjustOutlinedAction(
+                text = "导入截图调整",
                 onClick = {
-                    if (placing) {
-                        stopPlacing()
-                    } else {
-                        draft?.let { Prefs.setCandleDraftRect(ctx, it) }
-                        placing = true
-                        AppLog.i("进入摆放：把浮框拖到游戏里的蜡烛图标上")
-                    }
-                }
-            ) { Text(if (placing) "结束摆放" else "开始摆放") }
-
-            OutlinedButton(
-                onClick = {
-                    val rc = draft
-                    if (rc == null) {
-                        AppLog.e("还没有可保存的区域：先拖动截图上的矩形或用浮框摆放")
-                    } else {
-                        Prefs.setCandleRect(ctx, rc)
-                        AppLog.i("遮挡区域已保存")
-                    }
+                    shotPicker.launch(
+                        PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
                 },
-                enabled = draft != null
-            ) { Text("保存") }
+                onLongClick = { restoreDefault() }
+            )
 
-            OutlinedButton(onClick = {
-                stopPlacing()
-                CandleShotStore.clear(appCtx)
-                Prefs.clearCandleArea(ctx)
-                draft = null
-                shot = null
-                AppLog.i("已恢复默认：截图缓存与遮挡区域已清除")
-            }) { Text("恢复默认") }
-
-            TextButton(onClick = {
-                stopPlacing()
-                onBack()
-            }) { Text("返回") }
+            Button(onClick = { saveAndExit() }) { Text("保存") }
         }
     }
 }
+
+/** 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按） */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AdjustOutlinedAction(
+    text: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                role = Role.Button
+            )
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+/** 默认遮挡框（恢复默认用） */
+private val DEFAULT_RECT = Prefs.CandleRect(0.35f, 0.35f, 0.65f, 0.65f)
 
 /** 截图按 Fit 居中显示时在容器内的实际矩形 */
 private fun fitRect(size: IntSize, bw: Int, bh: Int): Rect? {

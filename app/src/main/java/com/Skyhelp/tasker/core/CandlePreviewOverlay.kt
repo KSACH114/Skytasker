@@ -14,13 +14,16 @@ import android.view.WindowManager
 import kotlin.math.abs
 
 /**
- * 蜡烛守护 —— **调整页的预览层**（只由 CandleAdjustScreen 持有，与拦截层解耦）。
+ * 蜡烛守护 —— **调整页的预览层**（已废弃）。
  *
+ * ⚠️ 「在光遇内调整」（游戏里拖动浮框摆放）已废除，调用点已清零，仅保留源码备查：
+ * 现方案为在 `CandleAdjustScreen` 用「内置示意画面 / 导入截图」在软件内直接拖框。
  * - 读写的是「草稿区域」[Prefs.candleDraftRect]（没有草稿时退回已保存区域 / 编辑手柄）
  * - 窗口只覆盖预览矩形本身，矩形外触摸放行给游戏
  * - 矩形内拖动 = 移动，右下角圆点拖动 = 缩放；松手只保存到草稿，不直接生效
  * - 真正的拦截由服务里的 [CandleInterceptOverlay] 负责，它只认 [Prefs.candleRect]
  */
+@Deprecated("在光遇内调整已废除；改用 CandleAdjustScreen 的软件内示意画布 / 导入截图（2026-12-18）")
 class CandlePreviewOverlay(private val ctx: Context) {
 
     companion object {

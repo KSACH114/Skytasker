@@ -35,6 +35,19 @@ object GameWatcher {
     private fun activityName(pkg: String): String =
         if (pkg == PKG_CN) CN_ACTIVITY else GLOBAL_ACTIVITY
 
+    /**
+     * 检测设备上已安装的光遇版本（国服 / 国际服）。
+     * 依赖 AndroidManifest 里的 <queries> 声明（Android 11+ 包可见性）；检测失败按未安装处理。
+     */
+    fun installedTargets(c: Context): List<Prefs.GameTarget> {
+        val out = ArrayList<Prefs.GameTarget>(2)
+        val pm = c.applicationContext.packageManager
+        if (runCatching { pm.getPackageInfo(PKG_CN, 0) }.isSuccess) out.add(Prefs.GameTarget.CN)
+        if (runCatching { pm.getPackageInfo(PKG_GLOBAL, 0) }.isSuccess) out.add(Prefs.GameTarget.GLOBAL)
+        Log.i(TAG, "[GAME] 检测已安装光遇版本: $out")
+        return out
+    }
+
     /** 按「目标版本」偏好得到要尝试的包名（按优先级） */
     fun targetPackages(c: Context): List<String> = when (Prefs.gameTarget(c)) {
         Prefs.GameTarget.CN -> listOf(PKG_CN)
