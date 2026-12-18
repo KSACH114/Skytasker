@@ -106,7 +106,7 @@ int main(void) {
         const uint8_t *down = ((unsigned char)ch == 0x02) ? c_down : shift_down;
         printf("KEY\n"); fflush(stdout);
         send_hid_report(fd, down, 8);
-        usleep(500000); // 按住 500ms
+        usleep(20000); // 按住 20ms（原 500ms 太久，阻塞后续按键/点击体感差）
         send_hid_report(fd, key_up, sizeof(key_up));
         printf("KEY_DONE\n"); fflush(stdout);
     }
