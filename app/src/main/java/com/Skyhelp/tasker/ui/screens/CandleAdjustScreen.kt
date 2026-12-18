@@ -316,7 +316,7 @@ fun CandleAdjustScreen(
 /**
  * 与 Material OutlinedButton 同尺寸/同外观的自定义按钮（支持长按）。
  *
- * 长按 = 重置：按住期间按钮底部出现一条进度条（与系统长按阈值同步，走满触发 onLongClick），
+ * 长按 = 重置：按住期间按钮被进度逐渐填充（半透明 primary 从左往右铺满，与系统长按阈值同步，铺满触发 onLongClick），
  * 松手 / 取消则进度回落，短按仍触发 onClick。
  */
 @Composable
@@ -363,13 +363,13 @@ private fun AdjustOutlinedAction(
             }
             .heightIn(min = 40.dp)
             .drawBehind {
+                // 进度逐渐填充整个按钮（从左往右，半透明 primary；clip(CircleShape) 负责裁成胶囊）
                 val p = progress.value
                 if (p > 0f) {
-                    val h = 3.dp.toPx()
                     drawRect(
-                        color = barColor,
-                        topLeft = Offset(0f, size.height - h),
-                        size = Size(size.width * p, h)
+                        color = barColor.copy(alpha = 0.24f),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width * p, size.height)
                     )
                 }
             }
