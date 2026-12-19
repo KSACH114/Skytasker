@@ -75,7 +75,7 @@ fun HomeScreen(
     ) {
         if (lowBeta) {
             Text(
-                text = "低门槛方案（beta）· 只需要「悬浮窗」权限",
+                text = "悬浮任务面板（beta）· 无需 Shizuku，开启「悬浮窗」权限即可使用；任务数据需要联网获取",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -110,10 +110,10 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
-                Text(if (overlayRunning) "关闭悬浮窗" else "显示悬浮窗")
+                Text(if (overlayRunning) "关闭悬浮按钮" else "打开悬浮按钮")
             }
             Text(
-                text = if (overlayRunning) "当前悬浮窗已开启" else "当前悬浮窗已关闭",
+                text = if (overlayRunning) "当前悬浮按钮已打开" else "当前悬浮按钮已关闭",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -123,14 +123,14 @@ fun HomeScreen(
 
         // ---- 两个行为开关（与 设置 → 软件行为设置 同一份偏好，两处同步）----
         SwitchRow(
-            title = "自动打开悬浮窗",
-            description = "下次打开 Skytasker 时自动显示悬浮按钮",
+            title = "自动打开悬浮按钮",
+            description = "下次打开 SkyTasker 时，自动显示悬浮按钮",
             checked = autoOpen,
             onCheckedChange = { Prefs.setAutoOpenOverlay(context, it) }
         )
         SwitchRow(
-            title = "打开 Skytasker 后自动跳转光遇",
-            description = "启动后直接切到所选版本的《光·遇》",
+            title = "打开 SkyTasker 后自动跳转光遇",
+            description = "启动后直接切到所选的《光·遇》版本",
             checked = autoLaunch,
             onCheckedChange = { on ->
                 if (on) showTargetDialog = true

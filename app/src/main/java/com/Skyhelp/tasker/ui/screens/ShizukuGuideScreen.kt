@@ -55,7 +55,7 @@ fun ShizukuGuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Text(
                 text = "Shizuku 是一个免 root 调用系统（shell / ADB）能力的工具。\n\n" +
                         "PC 版《光·遇》中，键盘的 Shift 键可以在不干扰蜡烛的情况下单独调出任务面板。\n\n" +
-                        "本 App 会创建一个虚拟键盘，并且只保留 Shift 键，让游戏进入键盘模式，从而认可 Shift 的操作。",
+                        "SkyTasker 会创建一个虚拟键盘，并且只保留 Shift 键，让游戏进入键盘模式，从而认可 Shift 的操作。",
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -68,7 +68,7 @@ fun ShizukuGuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Text(
                 text = "1. 安装 Shizuku 或 SUI\n" +
                         "2. 打开 Shizuku，按「分步骤指南」完成配对并启动服务；也可以去视频平台搜「Shizuku 安装教程」\n" +
-                        "3. 回到本 App 的权限页，点一下「Shizuku」那一整条，在弹窗里选「允许」即可",
+                        "3. 回到 SkyTasker 的权限页，点一下「Shizuku」那一整条，在弹窗里选「允许」即可",
                 style = MaterialTheme.typography.bodyMedium
             )
 

@@ -63,7 +63,9 @@ class UhidService : Service() {
         const val KEY_C: Byte = 0x02
 
         private const val TAG = "SkyUhid"
-        private const val CHANNEL_ID = "uhid_fgs"
+        /** 新渠道：IMPORTANCE_DEFAULT（有提示音，系统不再标「静音」）；旧渠道重要性无法上调，只能换 ID */
+        private const val CHANNEL_ID = "uhid_fgs_v2"
+        private const val LEGACY_CHANNEL_ID = "uhid_fgs"
         private const val NOTIF_ID = 101
         /** 两次发送的最小间隔：vkbd 一次按键约 20ms，仅作防误触双发（原 2000ms 是按旧 500ms 按住时长定的，太卡手） */
         private const val DEBOUNCE_MS = 100L
@@ -97,6 +99,9 @@ class UhidService : Service() {
     private var gameWasRunning = false
     private var pendingExit: Runnable? = null
     private var usageWarned = false
+    /** 退出倒计时（秒，主线程读写）：进入倒计时后通知栏同步显示剩余秒数 */
+    private var autoExitRemainingSec: Int? = null
+    private var exitTick: Runnable? = null
 
     /** 键盘启动 + 发键共用的单线程（保证顺序：先建好常驻会话再写 stdin，不会并发建两份） */
     private val worker = Executors.newSingleThreadExecutor()
@@ -124,7 +129,7 @@ class UhidService : Service() {
             if (lowBeta && !GameWatcher.hasUsageAccess(ctx)) {
                 if (!usageWarned) {
                     usageWarned = true
-                    AppLog.w("低门槛方案需要开启「使用情况访问」权限，才能检测光遇退出（设置 → 权限与隐私）")
+                    AppLog.w("悬浮任务面板开启「退出后自动退出」需要「使用情况访问」权限，才能检测《光·遇》是否退出（设置 → 权限与隐私）")
                 }
                 return
             }
@@ -257,15 +262,41 @@ class UhidService : Service() {
         val ch = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notif_channel_name),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         )
         ch.description = getString(R.string.notif_channel_desc)
         nm.createNotificationChannel(ch)
+        // 删除旧的静音渠道（IMPORTANCE_LOW 创建后不可上调）
+        try {
+            nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        } catch (t: Throwable) {
+            Log.w(TAG, "[SVC] 删除旧通知渠道失败: $t")
+        }
         Log.i(TAG, "[SVC] 通知渠道已创建 channelId=$CHANNEL_ID")
     }
 
     private fun buildNotification(): Notification {
         val visible = ServiceState.overlayVisible.value
+        val lowBeta = Prefs.scheme(this) == Prefs.Scheme.LOW_BETA
+        val remain = autoExitRemainingSec
+        val title: String
+        val text: String
+        when {
+            remain != null -> {
+                title = getString(R.string.notif_title_exiting)
+                text = getString(R.string.notif_text_exiting, remain)
+            }
+            visible -> {
+                title = getString(R.string.notif_title)
+                text = getString(
+                    if (lowBeta) R.string.notif_text_panel else R.string.notif_text_game
+                )
+            }
+            else -> {
+                title = getString(R.string.notif_title_hidden)
+                text = getString(R.string.notif_text_hidden)
+            }
+        }
         val toggle = PendingIntent.getService(
             this,
             1,
@@ -274,12 +305,13 @@ class UhidService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(
-                getString(if (visible) R.string.notif_title else R.string.notif_title_hidden)
-            )
-            .setContentText(getString(R.string.notif_text))
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            // 每次服务启动（打开悬浮按钮）响一次；隐藏/显示/倒计时等更新不重复响
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(
                 R.mipmap.ic_launcher,
                 getString(if (visible) R.string.notif_action_hide else R.string.notif_action_show),
@@ -331,7 +363,7 @@ class UhidService : Service() {
 
         // 纯透明插画图标 + 贴合轮廓的投影（不叠背景色，保留 icon.png 的透明通道）
         val b = OverlayIconView(this).apply {
-            contentDescription = "发送 Shift"
+            contentDescription = "悬浮按钮"
             setOnTouchListener(listener)
         }
 
@@ -382,7 +414,7 @@ class UhidService : Service() {
             AppLog.i("悬浮按钮已显示")
         } catch (t: Throwable) {
             Log.e(TAG, "[OVERLAY] addView 抛异常", t)
-            AppLog.e("悬浮窗创建失败：$t")
+            AppLog.e("悬浮按钮显示失败：$t")
         }
     }
 
@@ -695,6 +727,8 @@ class UhidService : Service() {
             if (pendingExit != null) {
                 pendingExit?.let { main.removeCallbacks(it) }
                 pendingExit = null
+                stopExitCountdownUi()
+                updateNotification()
                 AppLog.i("《光·遇》又回来了，取消自动退出")
             }
             gameWasRunning = true
@@ -705,24 +739,47 @@ class UhidService : Service() {
         AppLog.i("检测到《光·遇》已退出，${delaySec} 秒后自动退出")
         val r = Runnable {
             pendingExit = null
-            AppLog.i("自动退出 Skytasker（退出光遇后自动退出）")
+            stopExitCountdownUi()
+            AppLog.i("自动退出 SkyTasker（退出光遇后自动退出）")
             stopSelf()
         }
         pendingExit = r
         main.postDelayed(r, delaySec * 1000L)
+        // 退出倒计时同步到通知栏（每秒更新一次，不改标题状态时只走同 ID 更新，不重复响）
+        autoExitRemainingSec = delaySec
+        updateNotification()
+        val tick = object : Runnable {
+            override fun run() {
+                val cur = autoExitRemainingSec ?: return
+                if (cur <= 1) return
+                autoExitRemainingSec = cur - 1
+                updateNotification()
+                main.postDelayed(this, 1000L)
+            }
+        }
+        exitTick = tick
+        main.postDelayed(tick, 1000L)
+    }
+
+    /** 取消退出倒计时在通知栏的展示（不负责 pendingExit 本身的取消） */
+    private fun stopExitCountdownUi() {
+        exitTick?.let { main.removeCallbacks(it) }
+        exitTick = null
+        autoExitRemainingSec = null
     }
 
     // ---------------------------------------------------------------- 收尾
 
     override fun onDestroy() {
         Log.i(TAG, "[SVC] onDestroy thread=${Thread.currentThread().name}")
-        AppLog.i("悬浮键盘服务已停止")
+        AppLog.i("悬浮按钮服务已停止")
         // 先告诉 UI：服务没了（悬浮窗随之消失）
         ServiceState.setRunning(false)
 
         main.removeCallbacks(gamePoll)
         pendingExit?.let { main.removeCallbacks(it) }
         pendingExit = null
+        stopExitCountdownUi()
         unregisterPrefListener()
         candleGuard?.remove()
 

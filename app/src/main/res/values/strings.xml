@@ -1,12 +1,16 @@
 <resources>
-    <string name="app_name">Skytasker</string>
+    <string name="app_name">SkyTasker</string>
 
     <!-- 通知 -->
-    <string name="notif_channel_name">虚拟键盘常驻</string>
-    <string name="notif_channel_desc">保持光遇虚拟键盘常驻运行</string>
-    <string name="notif_title">虚拟键盘运行中</string>
+    <string name="notif_channel_name">SkyTasker 运行状态</string>
+    <string name="notif_channel_desc">显示运行状态，以及隐藏或重新显示悬浮按钮。</string>
+    <string name="notif_title">SkyTasker 正在运行</string>
     <string name="notif_title_hidden">悬浮按钮已隐藏</string>
-    <string name="notif_text">点击悬浮图标即可查看任务</string>
+    <string name="notif_title_exiting">SkyTasker 即将退出</string>
+    <string name="notif_text_game">悬浮按钮已显示：点一下打开游戏任务，长按查看历史消息。</string>
+    <string name="notif_text_panel">悬浮按钮已显示：点一下显示或收起任务面板。</string>
+    <string name="notif_text_hidden">SkyTasker 仍在后台运行，点「显示悬浮按钮」可重新显示。</string>
+    <string name="notif_text_exiting">%1$d 秒后自动关闭悬浮按钮并退出</string>
     <string name="notif_action_hide">隐藏悬浮按钮</string>
     <string name="notif_action_show">显示悬浮按钮</string>
 

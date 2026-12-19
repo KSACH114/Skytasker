@@ -114,8 +114,8 @@ fun GameTargetDialog(
                         ) {
                             Text(
                                 when (t) {
-                                    Prefs.GameTarget.CN -> "国服（com.netease.sky）"
-                                    Prefs.GameTarget.GLOBAL -> "国际服（com.tgc.sky.android）"
+                                    Prefs.GameTarget.CN -> "国服"
+                                    Prefs.GameTarget.GLOBAL -> "国际服"
                                     else -> t.label
                                 }
                             )

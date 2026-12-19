@@ -24,7 +24,9 @@ import com.Skyhelp.tasker.core.Prefs
  * 权限清单（共用组件）：
  * OOBE 权限引导页 与 设置 → 权限与隐私 共用这一套，避免两处重复维护逻辑。
  *
- * 顺序：Shizuku（+ 可选教程入口）→ 悬浮窗 → 通知 → 使用情况访问。
+ * 按当前模式只显示该模式用得到的项：
+ * - 游戏内面板：Shizuku（+ 可选教程入口）→ 悬浮窗 → 通知
+ * - 悬浮任务面板：悬浮窗 → 通知 → 使用情况访问（仅自动退出时用到）
  */
 @Composable
 fun PermissionChecklist(
@@ -53,24 +55,26 @@ fun PermissionChecklist(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PermissionTodoItem(
-            title = "Shizuku",
-            description = if (lowBeta) "低门槛方案下不需要" else "当前方案必需，App 的全部功能都依赖它提供权限",
-            granted = perms.shizuku,
-            onGrant = {
-                if (shizukuState.alive) {
-                    vm.requestShizukuPermission()
-                } else {
-                    AppLog.e("未连接 Shizuku：请先安装并启动 Shizuku / SUI 服务")
+        if (!lowBeta) {
+            PermissionTodoItem(
+                title = "Shizuku",
+                description = "用于发送按键、判断《光·遇》是否退出；请先安装并启动 Shizuku 或 SUI。",
+                granted = perms.shizuku,
+                onGrant = {
+                    if (shizukuState.alive) {
+                        vm.requestShizukuPermission()
+                    } else {
+                        AppLog.e("未连接 Shizuku：请先安装并启动 Shizuku / SUI 服务")
+                    }
                 }
-            }
-        )
+            )
 
-        guideLink?.invoke()
+            guideLink?.invoke()
+        }
 
         PermissionTodoItem(
             title = "悬浮窗",
-            description = "必需项，在游戏画面上方显示悬浮按钮（及蜡烛守护遮挡层）",
+            description = "用来在游戏画面上显示悬浮按钮，以及蜡烛守护的保护层。",
             granted = perms.overlay,
             onGrant = {
                 overlayLauncher.launch(
@@ -84,7 +88,7 @@ fun PermissionChecklist(
 
         PermissionTodoItem(
             title = "通知（可选）",
-            description = "显示常驻通知，可在通知栏直接开关悬浮按钮",
+            description = "显示运行状态，并可从通知栏隐藏或重新显示悬浮按钮。",
             granted = perms.notif,
             onGrant = {
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -95,14 +99,15 @@ fun PermissionChecklist(
             }
         )
 
-        PermissionTodoItem(
-            title = "使用情况访问",
-            description = if (lowBeta) "低门槛方案下用于检测《光·遇》是否退出"
-            else "Shizuku 方案下用 Shizuku 检测光遇退出，此项不需要；切到低门槛方案才会用到",
-            granted = perms.usageAccess,
-            onGrant = {
-                usageLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-        )
+        if (lowBeta) {
+            PermissionTodoItem(
+                title = "使用情况访问",
+                description = "开启「退出后自动退出」时，用来判断《光·遇》什么时候退出。",
+                granted = perms.usageAccess,
+                onGrant = {
+                    usageLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }
+            )
+        }
     }
 }

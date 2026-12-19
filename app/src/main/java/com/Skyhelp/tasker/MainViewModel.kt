@@ -56,7 +56,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (Prefs.isAutoOpenOverlay(ctx)) {
             startOverlay()
         } else {
-            AppLog.i("未开启「自动打开悬浮窗」，跳过自动启动")
+            AppLog.i("未开启「自动打开悬浮按钮」，跳过自动启动")
         }
     }
 
@@ -85,9 +85,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // 两种常见成因给不同提示，否则用户无从下手
             AppLog.e(
                 if (ShizukuBridge.isBlockedByUser())
-                    "Shizuku 授权被拒绝。系统此前已拦截过授权弹窗，请重启 Shizuku 服务或重启手机后再试"
+                    "Shizuku 授权被拒绝。系统此前已拒绝过授权弹窗，请重启 Shizuku 服务或重启手机后再试"
                 else
-                    "Shizuku 授权被拒绝。若设备装有 SUI，请到 KernelSU / ReSukiSU 管理器里给本 App 授权，SUI 不会弹出系统授权框"
+                    "Shizuku 授权被拒绝。若设备装有 SUI，请到 KernelSU / ReSukiSU 管理器里给 SkyTasker 授权，SUI 不会弹出系统授权框"
             )
         }
         refresh()
@@ -139,9 +139,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ctx.startForegroundService(
                 Intent(ctx, UhidService::class.java).setAction(UhidService.ACTION_START)
             )
-            AppLog.i("已请求开启悬浮键盘")
+            AppLog.i("已请求打开悬浮按钮")
         } catch (t: Throwable) {
-            AppLog.e("开启悬浮键盘失败：$t")
+            AppLog.e("打开悬浮按钮失败：$t")
         }
     }
 
@@ -150,9 +150,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         try {
             ctx.stopService(Intent(ctx, UhidService::class.java))
-            AppLog.i("已请求关闭悬浮键盘")
+            AppLog.i("已请求关闭悬浮按钮")
         } catch (t: Throwable) {
-            AppLog.e("关闭悬浮键盘失败：$t")
+            AppLog.e("关闭悬浮按钮失败：$t")
         }
     }
 
@@ -162,10 +162,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restartOverlay() {
         if (!ServiceState.running.value) {
-            AppLog.i("悬浮窗未开启，无需重启")
+            AppLog.i("悬浮按钮未开启，无需重启")
             return
         }
-        AppLog.i("重启悬浮窗以应用蜡烛守护变更")
+        AppLog.i("重启悬浮按钮服务以应用蜡烛守护设置")
         stopOverlay()
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             startOverlay()

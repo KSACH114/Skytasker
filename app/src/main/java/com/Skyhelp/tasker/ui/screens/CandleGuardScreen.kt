@@ -77,8 +77,8 @@ fun CandleGuardScreen(
     val onToggle: (Boolean) -> Unit = { v ->
         Prefs.setCandleGuard(ctx, v)
         when {
-            v && !hasRect -> AppLog.w("尚未确认遮挡区域：开启后也不会拦截，请先点「调整遮挡区域」")
-            v && !overlayRunning -> AppLog.w("悬浮窗服务未运行，遮挡层会在开启悬浮窗后显示")
+            v && !hasRect -> AppLog.w("尚未设置保护区域：开启后也不会生效，请先点「调整保护区域」")
+            v && !overlayRunning -> AppLog.w("悬浮按钮还没打开，保护层会在打开悬浮按钮后生效")
         }
         vm.restartOverlay()
     }
@@ -154,7 +154,7 @@ private fun GuardControls(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchRow(
             title = "开启蜡烛守护",
-            description = "随着主页悬浮按钮打开而打开",
+            description = "在蜡烛按钮上盖一层保护层，避免误触收蜡烛；打开悬浮按钮并在横屏时生效。",
             checked = enabled,
             onCheckedChange = onToggle
         )
@@ -165,12 +165,12 @@ private fun GuardControls(
                 onClick = onAdjust,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("调整遮挡区域")
+                Text("调整保护区域")
             }
             val (status, color) = when {
-                !hasRect -> "尚未设置遮挡区域，开启后不会拦截" to MaterialTheme.colorScheme.tertiary
-                portrait -> "竖屏暂不拦截，进游戏横屏自动生效" to MaterialTheme.colorScheme.primary
-                else -> "遮挡已生效" to LocalSuccessColor.current
+                !hasRect -> "还没设置保护区域，蜡烛守护暂不生效" to MaterialTheme.colorScheme.tertiary
+                portrait -> "当前是竖屏，切回横屏后自动生效" to MaterialTheme.colorScheme.primary
+                else -> "保护层已生效" to LocalSuccessColor.current
             }
             Text(
                 text = status,
@@ -179,8 +179,8 @@ private fun GuardControls(
             )
             // 调试边框（默认关）：开启后在拦截层外加红框 + 阴影，方便肉眼确认遮挡范围
             SwitchRow(
-                title = "显示遮挡区域边框",
-                description = "调试用：红框 + 阴影标出实际拦截范围（默认关闭）",
+                title = "显示保护区域边框",
+                description = "仅用于确认位置：用红框标出保护区域的实际范围（默认关闭）",
                 checked = showFrame,
                 onCheckedChange = onShowFrame
             )
@@ -277,12 +277,12 @@ private fun CandleGuardSchematic(active: Boolean, modifier: Modifier = Modifier)
             }
             Column {
                 Text(
-                    text = "蜡烛区",
+                    text = "蜡烛按钮",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF123A57)
                 )
                 Text(
-                    text = if (active) "透明遮挡 · 点不到" else "点不到",
+                    text = if (active) "已保护 · 点不到" else "保护层未开启",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color(0xFF0B3B8C)
                 )

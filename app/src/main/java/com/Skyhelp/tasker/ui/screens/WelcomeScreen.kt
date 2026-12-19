@@ -56,7 +56,7 @@ fun WelcomeScreen(onNext: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(28.dp))
 
         Text(
-            text = "欢迎使用 Skytasker",
+            text = "欢迎使用 SkyTasker",
             style = MaterialTheme.typography.headlineMedium,
             textAlign = TextAlign.Center
         )

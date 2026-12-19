@@ -155,7 +155,7 @@ class CandleInterceptOverlay(private val ctx: Context) {
             Log.i(TAG, "[CANDLE] 拦截层窗口已创建 frame=$showFrame gen=$windowGeneration")
         } catch (t: Throwable) {
             Log.e(TAG, "[CANDLE] 添加拦截层失败", t)
-            AppLog.e("蜡烛守护拦截层创建失败：$t")
+            AppLog.e("蜡烛守护保护层创建失败：$t")
             remove()
         }
     }

@@ -62,11 +62,10 @@ import kotlinx.coroutines.launch
 
 /** 设置子页（一级入口点进去的页面） */
 enum class SettingsRoute(val title: String) {
-    SCHEME("方案设置"),
+    SCHEME("任务查看方式"),
     BEHAVIOR("软件行为设置"),
     PERSONALIZE("个性化"),
     PRIVACY("权限与隐私"),
-    THANKS("感谢列表"),
     ABOUT("关于")
 }
 
@@ -85,13 +84,13 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit, modifier: Modifier = Modifie
         Spacer(Modifier.height(6.dp))
 
         SettingsEntry(
-            title = "方案设置",
-            subtitle = "Shizuku 方案 / 低门槛方案（beta）",
+            title = "任务查看方式",
+            subtitle = "游戏内面板 / 悬浮任务面板",
             onClick = { onOpen(SettingsRoute.SCHEME) }
         )
         SettingsEntry(
             title = "软件行为设置",
-            subtitle = "自动打开悬浮窗、自动跳转光遇、退出后自动退出",
+            subtitle = "自动打开悬浮按钮、自动跳转光遇、退出后自动退出",
             onClick = { onOpen(SettingsRoute.BEHAVIOR) }
         )
         SettingsEntry(
@@ -101,17 +100,12 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit, modifier: Modifier = Modifie
         )
         SettingsEntry(
             title = "权限与隐私",
-            subtitle = "悬浮窗 / 通知 / Shizuku",
+            subtitle = "查看各项权限的用途",
             onClick = { onOpen(SettingsRoute.PRIVACY) }
         )
         SettingsEntry(
-            title = "感谢列表",
-            subtitle = "特别感谢、开源项目与框架",
-            onClick = { onOpen(SettingsRoute.THANKS) }
-        )
-        SettingsEntry(
             title = "关于",
-            subtitle = "版本、开发者与说明",
+            subtitle = "版本、开发者与鸣谢",
             onClick = { onOpen(SettingsRoute.ABOUT) }
         )
     }
@@ -195,7 +189,7 @@ fun SchemeSettingsPage(onBack: () -> Unit) {
     val ver by Prefs.changed.collectAsStateWithLifecycle()
     val current = remember(ver) { Prefs.scheme(ctx) }
 
-    SubScaffold("方案设置", onBack) { pad ->
+    SubScaffold("任务查看方式", onBack) { pad ->
         Column(
             modifier = Modifier
                 .padding(pad)
@@ -205,20 +199,21 @@ fun SchemeSettingsPage(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "选择 Skytasker 的工作方案。切换方案后，相关界面与设置项会随之变化。",
+                text = "选择平时查看《光·遇》任务的方式。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             SchemeCard(
-                title = "Shizuku 方案",
-                desc = "通过 Shizuku 授权，用 UHID 虚拟键盘发送按键；行为与 PC 版一致。",
+                title = "游戏内面板",
+                desc = "使用《光·遇》自己的任务面板查看任务。\n需要 Shizuku 授权。",
                 selected = current == Prefs.Scheme.SHIZUKU,
                 enabled = true,
                 onClick = {}
             )
             SchemeCard(
-                title = "低门槛方案（beta）",
-                desc = "只需要「悬浮窗」权限，完全绕过游戏、绕过各种权限索取。功能开发中，敬请期待。",
+                title = "悬浮任务面板",
+                desc = "使用 SkyTasker 自带的任务面板，模拟官方 UI，在游戏画面上查看任务。\n" +
+                        "无需 Shizuku，开启「悬浮窗」权限即可使用；任务数据需要联网获取。（开发中，暂不可选）",
                 selected = current == Prefs.Scheme.LOW_BETA,
                 enabled = false,
                 onClick = {}
@@ -281,6 +276,7 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
     val target = remember(ver) { Prefs.gameTarget(ctx) }
     val autoExit = remember(ver) { Prefs.isAutoExitAfterGame(ctx) }
     val delaySec = remember(ver) { Prefs.exitDelaySec(ctx) }
+    val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
     var delayDraft by remember(delaySec) { mutableFloatStateOf(delaySec.toFloat()) }
     // 打开「自动跳转光遇」开关时弹一次版本选择弹窗
     var showTargetDialog by remember { mutableStateOf(false) }
@@ -306,16 +302,16 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             SwitchRow(
-                title = "自动打开悬浮窗",
-                description = "下次打开 Skytasker 时自动显示悬浮按钮（主页同款开关，两处同步）",
+                title = "自动打开悬浮按钮",
+                description = "下次打开 SkyTasker 时，自动显示悬浮按钮",
                 checked = autoOpen,
                 onCheckedChange = { Prefs.setAutoOpenOverlay(ctx, it) }
             )
             HorizontalDivider()
 
             SwitchRow(
-                title = "打开 Skytasker 后自动跳转光遇",
-                description = "启动后直接切到所选的《光·遇》版本；每次打开本开关都会弹窗选择版本",
+                title = "打开 SkyTasker 后自动跳转光遇",
+                description = "启动后直接切到所选的《光·遇》版本；开启时需选择版本",
                 checked = autoLaunch,
                 onCheckedChange = { on ->
                     if (on) showTargetDialog = true
@@ -324,20 +320,23 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
             )
             if (autoLaunch) {
                 TextButton(onClick = { showTargetDialog = true }) {
-                    Text("目标版本：${target.label}（点击修改）")
+                    Text("当前目标版本：${target.label}（点击修改）")
                 }
             }
             HorizontalDivider()
 
             SwitchRow(
-                title = "退出光遇后自动退出 Skytasker",
-                description = "检测到《光·遇》退出后，倒计时结束自动关闭悬浮窗并退出后台（需 Shizuku 授权）",
+                title = "退出光遇后自动退出 SkyTasker",
+                description = if (lowBeta)
+                    "离开《光·遇》后，倒计时结束将自动关闭悬浮按钮并退出 SkyTasker（需开启使用情况访问）。"
+                else
+                    "离开《光·遇》后，倒计时结束将自动关闭悬浮按钮并退出 SkyTasker。",
                 checked = autoExit,
                 onCheckedChange = { Prefs.setAutoExitAfterGame(ctx, it) }
             )
             if (autoExit) {
                 Text(
-                    text = "退出延迟：${delayDraft.toInt()} 秒",
+                    text = "退出倒计时：${delayDraft.toInt()} 秒",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Slider(
@@ -347,14 +346,16 @@ fun BehaviorSettingsPage(onBack: () -> Unit) {
                     valueRange = 3f..60f
                 )
             }
-            HorizontalDivider()
-            SwitchRow(
-                title = "长按悬浮按钮发送 C 键",
-                description = "游戏内 C 键 = 打开历史消息；单击仍是 Shift。此项目前固定开启",
-                checked = true,
-                onCheckedChange = {},
-                enabled = false
-            )
+            if (!lowBeta) {
+                HorizontalDivider()
+                SwitchRow(
+                    title = "长按打开历史消息",
+                    description = "长按悬浮按钮（发送 C 键）打开历史消息；点一下打开任务面板。目前固定开启。",
+                    checked = true,
+                    onCheckedChange = {},
+                    enabled = false
+                )
+            }
         }
     }
 }
@@ -392,7 +393,7 @@ fun PersonalizeSettingsPage(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            PrefBlock("悬浮按钮外观", "下面是软件内预览，实际效果与悬浮窗一致")
+            PrefBlock("悬浮按钮外观", "实时预览，调整后会同步到悬浮按钮")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
@@ -424,8 +425,8 @@ fun PersonalizeSettingsPage(onBack: () -> Unit) {
 
             SwitchRow(
                 title = "贴边收纳",
-                description = if (lowBeta) "悬浮按钮拖到屏幕左右边缘松手后收成窄条，点一下呼出"
-                else "仅低门槛方案可用（当前 Shizuku 方案不可用）",
+                description = if (lowBeta) "拖到屏幕左右边缘松手会收成窄条，点一下即可展开"
+                else "仅悬浮任务面板支持（当前是游戏内面板）",
                 checked = edge && lowBeta,
                 enabled = lowBeta,
                 onCheckedChange = { Prefs.setEdgeSnap(ctx, it) }
@@ -434,8 +435,7 @@ fun PersonalizeSettingsPage(onBack: () -> Unit) {
 
             PrefBlock(
                 "悬浮按钮图标",
-                "只支持本地图片。请先把图片编辑成正方形，App 会居中裁切后保存（重启仍生效），" +
-                        "并缓存大 / 中 / 小 / 收起四种规格。图标建议带透明背景，避免遮挡任务文字。"
+                "从相册选择本地图片，自动居中裁成正方形并保存；建议用透明背景，避免挡住任务文字。"
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = {
@@ -468,6 +468,9 @@ private fun sizeLabel(s: Prefs.OverlaySize): String = when (s) {
 
 @Composable
 fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val ver by Prefs.changed.collectAsStateWithLifecycle()
+    val lowBeta = remember(ver) { Prefs.scheme(ctx) == Prefs.Scheme.LOW_BETA }
     SubScaffold("权限与隐私", onBack) { pad ->
         Column(
             modifier = Modifier
@@ -478,7 +481,10 @@ fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Skytasker 只申请下面这些权限，全部用于悬浮窗、发键与（低门槛方案下的）退出检测。",
+                text = if (lowBeta)
+                    "悬浮任务面板不需要 Shizuku，任务数据需要联网获取。下面只列出它会用到的权限。"
+                else
+                    "SkyTasker 只申请下面这些权限，每项用途都写在对应条目里。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -488,8 +494,7 @@ fun PrivacySettingsPage(vm: MainViewModel, onBack: () -> Unit) {
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "本 App 不使用任何无障碍能力；退出光遇后的自动行为只在你主动开启对应开关后生效。" +
-                        "Shizuku 方案下「退出光遇」用 Shizuku 检测；低门槛方案下用「使用情况访问」检测。",
+                text = "SkyTasker 不使用无障碍服务；「退出后自动退出」只会在你打开该开关后生效。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

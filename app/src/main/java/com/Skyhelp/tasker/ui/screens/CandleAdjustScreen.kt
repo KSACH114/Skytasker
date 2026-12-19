@@ -143,7 +143,7 @@ fun CandleAdjustScreen(
     /** 保存并退出（「保存」按钮与系统返回共用） */
     fun saveAndExit() {
         Prefs.setCandleRect(ctx, draft)
-        AppLog.i("遮挡区域已保存")
+        AppLog.i("保护区域已保存")
         onBack()
     }
 
@@ -155,7 +155,7 @@ fun CandleAdjustScreen(
         Prefs.setCandleDraftRect(ctx, DEFAULT_RECT)
         draft = DEFAULT_RECT
         shot = null
-        AppLog.i("已恢复默认：截图已清空，遮挡区域重置为默认框")
+        AppLog.i("已恢复默认：截图已清空，保护区域重新设为默认框")
     }
 
     val shotPicker = rememberLauncherForActivityResult(
@@ -167,7 +167,7 @@ fun CandleAdjustScreen(
                 withContext(Dispatchers.Main) {
                     if (ok) {
                         shot = CandleShotStore.load(ctx)
-                        AppLog.i("已导入光遇截图并缓存")
+                        AppLog.i("已导入《光·遇》截图并缓存")
                     } else {
                         AppLog.e("导入截图失败")
                     }
@@ -231,7 +231,7 @@ fun CandleAdjustScreen(
                         }
                         if (moved) {
                             Prefs.setCandleDraftRect(ctx, working)
-                            AppLog.i("草稿区域已更新（点「保存」或返回生效）")
+                            AppLog.i("保护区域草稿已更新（点「保存」或返回后生效）")
                         }
                     }
                 } else Modifier
@@ -284,9 +284,9 @@ fun CandleAdjustScreen(
             )
             Text(
                 text = if (bmp == null)
-                    "导入您的《光·遇》截图后，在截图上拖动矩形框选蜡烛区域；返回 = 保存并退出；\n 长按[导入截图调整]按钮重置"
+                    "导入《光·遇》截图，框选蜡烛按钮所在的区域，设为保护区域。\n返回即保存并退出；长按「导入截图调整」可恢复默认。"
                 else
-                    "拖动矩形框选蜡烛区域，右下角圆点缩放；返回 = 保存并退出 \n 长按[导入截图调整]按钮重置",
+                    "拖动边框圈出蜡烛按钮，拖右下角圆点可缩放。\n返回即保存并退出；长按「导入截图调整」可恢复默认。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = faded,
                 textAlign = TextAlign.Center
