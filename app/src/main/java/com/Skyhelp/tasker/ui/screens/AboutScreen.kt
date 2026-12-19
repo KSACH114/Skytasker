@@ -268,30 +268,21 @@ private fun DevIconButton(
     brandColored: Boolean = false,
     onClick: () -> Unit
 ) {
-    if (brandColored) {
-        // 抖音官方三色 logo 不能染色：固定浅色圆形底，深色模式下也看得清
-        FilledTonalIconButton(
-            onClick = onClick,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = Color(0xFFF4F6F9),
-                contentColor = Color(0xFF111111)
-            )
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = desc,
-                tint = Color.Unspecified
-            )
-        }
-    } else {
-        FilledTonalIconButton(onClick = onClick) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = desc,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+    // 两个按钮统一浅色圆底（深色模式下品牌色/黑色也看得清）
+    FilledTonalIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = Color(0xFFF4F6F9),
+            contentColor = Color(0xFF111111)
+        )
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = desc,
+            // 抖音官方三色 logo 不能染色；GitHub 图标统一用黑色
+            tint = if (brandColored) Color.Unspecified else Color(0xFF111111),
+            modifier = if (brandColored) Modifier else Modifier.size(22.dp)
+        )
     }
 }
 
