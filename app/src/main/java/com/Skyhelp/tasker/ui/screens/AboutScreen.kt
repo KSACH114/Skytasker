@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ private const val DOUYIN_YANWU =
     "https://www.douyin.com/user/MS4wLjABAAAAbwUgI7_owKrAQlpTnMN5THYR-lKeoWhOGE75TEMK0tM"
 private const val DOUYIN_KSACH =
     "https://www.douyin.com/user/MS4wLjABAAAAJ4Kn9kFvKw1ZGKAIOsUhNXdM1JTJfd-QssPM_32u8Aw"
+private const val GITHUB_KSACH = "https://github.com/KSACH114"
 
 /**
  * 关于页（设置 → 关于）：说明软件是什么、谁做的；鸣谢内嵌在页面里（不再有独立「感谢列表」）。
@@ -132,24 +134,18 @@ fun AboutScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
+            Text(
+                text = "开发者：KSACH",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { openUrl(context, DOUYIN_KSACH) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "开发者：KSACH · 抖音主页",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "打开开发者抖音主页",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+                DevLinkChip("GitHub") { openUrl(context, GITHUB_KSACH) }
+                DevLinkChip("抖音主页") { openUrl(context, DOUYIN_KSACH) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -255,6 +251,33 @@ fun AboutScreen(
             )
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+/** 开发者外链胶囊：GitHub / 抖音主页 */
+@Composable
+private fun DevLinkChip(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
