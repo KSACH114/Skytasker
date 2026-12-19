@@ -48,6 +48,8 @@ import com.Skyhelp.tasker.core.AppLog
 
 private const val DOUYIN_YANWU =
     "https://www.douyin.com/user/MS4wLjABAAAAbwUgI7_owKrAQlpTnMN5THYR-lKeoWhOGE75TEMK0tM"
+private const val DOUYIN_KSACH =
+    "https://www.douyin.com/user/MS4wLjABAAAAJ4Kn9kFvKw1ZGKAIOsUhNXdM1JTJfd-QssPM_32u8Aw"
 
 /**
  * 关于页（设置 → 关于）：说明软件是什么、谁做的；鸣谢内嵌在页面里（不再有独立「感谢列表」）。
@@ -130,11 +132,25 @@ fun AboutScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = "开发者：KSACH",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { openUrl(context, DOUYIN_KSACH) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "开发者：KSACH · 抖音主页",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "打开开发者抖音主页",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
 
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
