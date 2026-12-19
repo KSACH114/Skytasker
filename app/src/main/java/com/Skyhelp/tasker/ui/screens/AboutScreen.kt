@@ -27,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -147,7 +149,7 @@ fun AboutScreen(
                 DevIconButton(R.drawable.ic_github, "GitHub 项目主页") {
                     openUrl(context, GITHUB_KSACH)
                 }
-                DevIconButton(R.drawable.ic_douyin, "抖音主页") {
+                DevIconButton(R.drawable.ic_douyin, "抖音主页", brandColored = true) {
                     openUrl(context, DOUYIN_KSACH)
                 }
             }
@@ -260,14 +262,36 @@ fun AboutScreen(
 
 /** 开发者外链图标按钮：GitHub 项目主页 / 抖音主页 */
 @Composable
-private fun DevIconButton(iconRes: Int, desc: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = desc,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(22.dp)
-        )
+private fun DevIconButton(
+    iconRes: Int,
+    desc: String,
+    brandColored: Boolean = false,
+    onClick: () -> Unit
+) {
+    if (brandColored) {
+        // 抖音官方三色 logo 不能染色：固定浅色圆形底，深色模式下也看得清
+        FilledTonalIconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = Color(0xFFF4F6F9),
+                contentColor = Color(0xFF111111)
+            )
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = desc,
+                tint = Color.Unspecified
+            )
+        }
+    } else {
+        FilledTonalIconButton(onClick = onClick) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = desc,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
