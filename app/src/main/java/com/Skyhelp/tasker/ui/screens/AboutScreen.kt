@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +51,7 @@ private const val DOUYIN_YANWU =
     "https://www.douyin.com/user/MS4wLjABAAAAbwUgI7_owKrAQlpTnMN5THYR-lKeoWhOGE75TEMK0tM"
 private const val DOUYIN_KSACH =
     "https://www.douyin.com/user/MS4wLjABAAAAJ4Kn9kFvKw1ZGKAIOsUhNXdM1JTJfd-QssPM_32u8Aw"
-private const val GITHUB_KSACH = "https://github.com/KSACH114"
+private const val GITHUB_KSACH = "https://github.com/KSACH114/Skytasker"
 
 /**
  * 关于页（设置 → 关于）：说明软件是什么、谁做的；鸣谢内嵌在页面里（不再有独立「感谢列表」）。
@@ -133,31 +133,35 @@ fun AboutScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = "开发者：KSACH",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                DevLinkChip("GitHub") { openUrl(context, GITHUB_KSACH) }
-                DevLinkChip("抖音主页") { openUrl(context, DOUYIN_KSACH) }
+                DevIconButton(R.drawable.ic_github, "GitHub 项目主页") {
+                    openUrl(context, GITHUB_KSACH)
+                }
+                DevIconButton(R.drawable.ic_douyin, "抖音主页") {
+                    openUrl(context, DOUYIN_KSACH)
+                }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
             HorizontalDivider()
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 text = "鸣谢",
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
                 text = "特别鸣谢",
@@ -165,7 +169,7 @@ fun AboutScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -198,7 +202,7 @@ fun AboutScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "感谢每一位参与体验、测试和提出建议的玩家。",
                 style = MaterialTheme.typography.bodyMedium,
@@ -206,14 +210,14 @@ fun AboutScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(32.dp))
             Text(
                 text = "开源项目",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "感谢所有开源项目及其开发者的分享与创作。",
                 style = MaterialTheme.typography.bodyMedium,
@@ -221,13 +225,13 @@ fun AboutScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(32.dp))
             HorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenLicenses)
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -243,7 +247,7 @@ fun AboutScreen(
             }
             HorizontalDivider()
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
             Text(
                 text = "© 2026 SkyTasker",
                 style = MaterialTheme.typography.bodySmall,
@@ -254,29 +258,15 @@ fun AboutScreen(
     }
 }
 
-/** 开发者外链胶囊：GitHub / 抖音主页 */
+/** 开发者外链图标按钮：GitHub 项目主页 / 抖音主页 */
 @Composable
-private fun DevLinkChip(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
+private fun DevIconButton(iconRes: Int, desc: String, onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp)
+            painter = painterResource(iconRes),
+            contentDescription = desc,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
